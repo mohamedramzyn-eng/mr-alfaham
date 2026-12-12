@@ -3436,7 +3436,13 @@
                 setupPresence(acc);
                 startAutoBackup();
                 render();
-                if(isPlaceScopeAcc(acc)){ try{ openHallRatingsScreen(); }catch(e){} }
+                /* شاشة التقييمات بتتفتح لوحدها مرة واحدة أول دخول الحساب بس.
+                   أي snapshot جاي من السحابة بعد كده (وبيحصل بعد كل حفظ) ممنوع
+                   يفتحها تاني أو يرجّع اللي بقيّم لستة «قيّم دلوقتي». */
+                if(isPlaceScopeAcc(acc) && !ratingsPageOpen && ratingsAutoOpenedFor !== acc.id){
+                    ratingsAutoOpenedFor = acc.id;
+                    try{ openHallRatingsScreen(); }catch(e){}
+                }
             } else {
                 currentUser = null;
                 pinBuffer = '';
@@ -3453,10 +3459,15 @@
             setupPresence(acc);
             startAutoBackup();
             render();
-            if(isPlaceScopeAcc(acc)){ try{ openHallRatingsScreen(); }catch(e){} }
+            ratingsPageOpen = false;
+            ratingsPageView = {view:'list', empId:null, date:null};
+            if(isPlaceScopeAcc(acc)){ ratingsAutoOpenedFor = acc.id; try{ openHallRatingsScreen(); }catch(e){} }
         }
 
         function logout(){
+            ratingsAutoOpenedFor = null;
+            ratingsPageOpen = false;
+            ratingsPageView = {view:'list', empId:null, date:null};
             try{ flushPendingCloudSaveNow(); }catch(e){}
             teardownPresence();
             localStorage.removeItem(SESSION_KEY);
@@ -8792,7 +8803,11 @@
 
         /* شاشة التقييمات: بتفتح تلقائي لحساب مدير/مشرف الصالة بعد الدخول */
         function openHallRatingsScreen(){
-            if(ratingsPageAllowed()){ openRatingsPage(); return; }
+            if(ratingsPageAllowed()){
+                if(ratingsPageOpen && ratingsPageView && ratingsPageView.view==='emp' && ratingsPageView.empId){ renderRatingsPage(); return; }
+                openRatingsPage();
+                return;
+            }
             ratingsOverviewDate = state.currentDate;
             ratingsOverviewMode = 'day';
             renderRatingsOverviewModal();
@@ -10055,9 +10070,17 @@
            مش شيت فوق الداشبورد: بتستبدل محتوى الصفحة، والرجوع بيرجّع الداشبورد. */
         var ratingsPageOpen = false;
         var ratingsPageView = {view:'list', empId:null, date:null};
+        /* الحساب اللي فتحنا له شاشة التقييمات تلقائيًا أول الدخول — عشان التحديثات
+           اللي جاية من السحابة ما تعملش فتح جديد وترجّعه للستة وهو بقيّم. */
+        var ratingsAutoOpenedFor = null;
         function ratingsPageAllowed(){ return !!(currentUser && !currentUser.isOwner && isPlaceScopeAcc(currentUser)); }
         function openRatingsPage(){
             if(!ratingsPageAllowed()) return;
+            /* لو هو واقف جوه تقييم موظف، ما نخرجوش منه: نعيد رسم اللي هو فيه بس */
+            if(ratingsPageOpen && ratingsPageView && ratingsPageView.view==='emp' && ratingsPageView.empId){
+                renderRatingsPage();
+                return;
+            }
             ratingsPageOpen = true;
             ratingsPageView = {view:'list', empId:null, date:null};
             ratingsOverviewDate = state.currentDate;
