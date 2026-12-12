@@ -5772,7 +5772,7 @@
                 }
                 closeModal('addModal');
                 saveState();
-                render();
+                refreshAfterRosterChange();
                 if(autoCred){
                     issueCredentials(autoCred.acc, autoCred.pw).then(()=>showCredentialsDialog([autoCred])).catch(e=>alert('اتضاف الموظف لكن تعذر تفعيل حساب الدخول: '+(e&&e.message||e)));
                 } else if(isManagerUser()){
@@ -5834,6 +5834,21 @@
             renderList();
             renderBreakAlert();
             renderScheduleBtn();
+        }
+
+        /* بعد إضافة أو حذف موظف: الشاشة اللي هو واقف عليها لازم تتحدّث فورًا.
+           شاشة التقييمات ليها رسم لوحدها (renderRatingsPage) و render() مش
+           بتلمسها، فكان المحذوف بيفضل ظاهر فيها لحد ما يخرج ويرجع تاني. */
+        function refreshAfterRosterChange(deletedId){
+            render();
+            if(!ratingsPageOpen) return;
+            if(ratingsPageView && ratingsPageView.view==='emp'){
+                /* شيت تقييم مفتوح: مانعيدش بناءه (كان هيقفل اللي بيكتبه).
+                   لو اللي اتحذف هو صاحب الشيت نفسه، نرجع للقايمة. */
+                if(deletedId && ratingsPageView.empId===deletedId) backToRatingsList();
+                return;
+            }
+            renderRatingsPage();
         }
 
         /* الدور المبسّط للمستخدم الحالي لأغراض تخصيص ظهور التبويبات:
@@ -11436,7 +11451,7 @@
                 if(!ro.endDate) ro.endDate = state.currentDate;
                 closeModal('employeeInfoModal');
                 saveState();
-                render();
+                refreshAfterRosterChange(id);
             });
             openModal('employeeInfoModal');
         }
@@ -11508,7 +11523,7 @@
                     if(!ro.endDate) ro.endDate = state.currentDate;
                     closeModal('employeeInfoModal');
                     saveState();
-                    render();
+                    refreshAfterRosterChange(id);
                 });
             }
 
