@@ -3128,6 +3128,10 @@
         const ROLE_LABELS_ACCESS = {manager:'مدير', deputy:'نائب مدير', hr:'موارد بشرية', ops:'مدير تشغيل', supervisor:'مشرف', viewer:'عرض فقط', employee:'موظف (صفحتي فقط)'};
         let currentUser = null; // {id, name, pin, level}
         let changePinFormOpen = false;
+        /* اللي بيكتبه في خانة تغيير الباسورد بيتحفظ هنا، عشان أي تحديث من السحابة
+           أو أي إعادة رسم ما يمسحش كلامه وهو بيكتب. */
+        let pinDraft = {o:'', n1:'', n2:''};
+        let pinDraftFocus = '';
         /* شاشة تقرير الحوافز/الخصومات */
         let moneyReportType = 'bonus'; // 'bonus' | 'deduction'
         let moneyReportView = 'list'; // 'list' | 'summary'
@@ -3365,7 +3369,18 @@
             const p = permsBase();
             /* مدير/مشرف القسم: يضيف موظفين — والقايمة في شاشة الإضافة محصورة على قسمه */
             if(addEmpDeptLimit()) p.canAddEmployee = true;
+            if(canDeleteEmployees()) p.canDeleteEmployee = true;
             return p;
+        }
+        /* مين يقدر يحذف موظف: المدير العام، وHR (سارة)، ومسؤول المكان (مدير الصالة).
+           الحذف عندهم = إنهاء خدمة (الموظف يخرج من قايمة الشغل وسجله يفضل في الأرشيف)،
+           والمسح النهائي لبياناته بيفضل للمدير العام بس. */
+        function canDeleteEmployees(){
+            if(!currentUser) return false;
+            if(currentUser.isOwner) return true;
+            if(currentUser.level==='hr') return true;
+            if(isPlaceScopeAcc(currentUser) && isHallManagerAcc(currentUser)) return true;
+            return false;
         }
 
         /* كارت المدير (الموظف اللي وظيفته "مدير" في الروستر) محدّش يقدر
@@ -3384,6 +3399,8 @@
         }
         function permsFor(empId){
             const base = perms();
+            /* محدش يحذف كارت الموظف اللي حسابه مربوط بيه (نفسه) — المدير العام بس */
+            if(currentUser && !currentUser.isOwner && currentUser.empId && currentUser.empId===empId) base.canDeleteEmployee = false;
             if(isManagerCardLocked(empId)){
                 return Object.assign({}, base, {
                     canAddEmployee:false, canDeleteEmployee:false, canEditJobInfo:false,
@@ -3403,7 +3420,7 @@
             if(currentUser && !currentUser.isOwner && isPlaceScopeAcc(currentUser)){
                 const ok = isRatingsOnlyEmp(empId) && inPlaceScope(currentUser, empId);
                 if(ok) return Object.assign({}, base, {canRate:true, canViewRating:true, locked:false});
-                return Object.assign({}, base, {canRate:false, canViewRating:false, locked:false});
+                return Object.assign({}, base, {canRate:false, canViewRating:false, locked:false, canDeleteEmployee:false});
             }
             return Object.assign({}, base, {locked:false});
         }
@@ -5712,7 +5729,9 @@
                 document.getElementById('dashboardContent').classList.add('hidden');
                 document.getElementById('fabAdd').style.display = 'none';
                 document.getElementById('employeeProfileScreen').classList.remove('hidden');
-                renderEmployeeProfileScreen();
+                /* وهو بيكتب باسورد جديد ما بنعيدش بناء الشاشة: إعادة البناء بتفضّي
+                   الخانات وتقفل الكيبورد، فكان بيحس إن التطبيق أخد إجراء لوحده. */
+                if(!changePinFormOpen) renderEmployeeProfileScreen();
                 return;
             }
             if(ratingsPageOpen){
@@ -6949,6 +6968,9 @@
                         ${p.canEditJobInfo ? `<button class="mini-icon-btn" data-act="rename" title="تعديل اسم الموظف">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
                         </button>` : ''}
+                        ${p.canDeleteEmployee ? `<button class="mini-icon-btn" data-act="del" title="حذف الموظف" style="color:#DC2626;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                        </button>` : ''}
                         ${canOpen ? `<button class="mini-icon-btn ${isPerfectRating(emp)?'starred':''}" data-act="star" title="${p.canRate?'تقييم الموظف':'عرض التقييم'}">
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="${isPerfectRating(emp)?'#F59E0B':'none'}" stroke="currentColor" stroke-width="2"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>
                         </button>` : ''}
@@ -7043,6 +7065,7 @@
                     if(act==='star'){ openRatingModal(id); }
                     else if(act==='rename'){ openRenameEmpModal(id); }
                     else if(act==='info'){ openEmployeeInfoModal(id); }
+                    else if(act==='del'){ openEmpDeleteConfirm(id); }
                     else if(act==='quickstart'){ quickStartBreak(id); }
                     else if(act==='quickend'){ quickEndBreak(id); }
                     else if(act==='whatsappbreak'){ sendEmployeeMessage(id, 'break'); }
@@ -7284,11 +7307,39 @@
             if(!changePinFormOpen){
                 document.getElementById('openChangePinBtn').addEventListener('click', ()=>{
                     changePinFormOpen = true;
+                    pinDraft = {o:'', n1:'', n2:''};
+                    pinDraftFocus = '';
                     renderEmployeeProfileScreen();
                 });
             } else {
+                /* نرجّع اللي كتبه (لو الشاشة اتعيد رسمها لأي سبب) ونرجّع المؤشر مكانه */
+                const dOld = document.getElementById('oldPinInput'), dN1 = document.getElementById('newPinInput1'), dN2 = document.getElementById('newPinInput2');
+                if(dOld){ dOld.value = pinDraft.o || ''; dN1.value = pinDraft.n1 || ''; dN2.value = pinDraft.n2 || ''; }
+                const saveBtn0 = document.getElementById('savePinBtn');
+                const syncSaveBtn = ()=>{
+                    if(!saveBtn0) return;
+                    const okAll = !!(dOld && dOld.value && dN1 && dN1.value && dN2 && dN2.value);
+                    saveBtn0.disabled = !okAll;
+                    saveBtn0.style.opacity = okAll ? '1' : '.5';
+                };
+                [[dOld,'o'],[dN1,'n1'],[dN2,'n2']].forEach(([el,key])=>{
+                    if(!el) return;
+                    el.addEventListener('input', ()=>{
+                        pinDraft[key] = el.value;
+                        pinDraftFocus = el.id;
+                        syncSaveBtn();
+                    });
+                    el.addEventListener('focus', ()=>{ pinDraftFocus = el.id; });
+                });
+                syncSaveBtn();
+                if(pinDraftFocus){
+                    const again = document.getElementById(pinDraftFocus);
+                    if(again){ try{ again.focus({preventScroll:true}); const L = again.value.length; again.setSelectionRange(L, L); }catch(e){} }
+                }
                 document.getElementById('cancelPinBtn').addEventListener('click', ()=>{
                     changePinFormOpen = false;
+                    pinDraft = {o:'', n1:'', n2:''};
+                    pinDraftFocus = '';
                     renderEmployeeProfileScreen();
                 });
                 document.getElementById('savePinBtn').addEventListener('click', async ()=>{
@@ -7807,7 +7858,7 @@
             </div>` : ''}
             <button class="btn btn-primary" data-close="editModal" style="width:100%;">تم</button>
             ${p.canDeleteEmployee ? `<button class="btn btn-cancel" id="archiveFromModal" style="width:100%;">📤 إنهاء الخدمة (نقل للأرشيف)</button>` : ''}
-            ${p.canDeleteEmployee ? `<button class="btn btn-danger" id="deleteFromModal" style="width:100%;">🗑 حذف الموظف نهائيًا (مسح كل بياناته)</button>` : ''} `;
+            ${(p.canDeleteEmployee && currentUser && currentUser.isOwner) ? `<button class="btn btn-danger" id="deleteFromModal" style="width:100%;">🗑 حذف الموظف نهائيًا (مسح كل بياناته)</button>` : ''} `;
 
             const body = document.getElementById('editModalBody');
             body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>closeModal('editModal')));
@@ -11276,6 +11327,36 @@
         /* ---------------- EMPLOYEE INFO POPUP ---------------- */
         let empInfoPinRevealed = false;
         let empInfoPinFormOpen = false;
+        /* تأكيد حذف الموظف: بيتفتح من زرار الحذف على الكارت. مفيش حذف غير بعد
+           ما يدوس "تأكيد الحذف" بنفسه. الحذف = إنهاء خدمة، والسجل بيفضل في الأرشيف. */
+        function openEmpDeleteConfirm(id){
+            const r = state.roster.find(x=>x.id===id);
+            if(!r) return;
+            const pd = permsFor(id);
+            if(!pd.canDeleteEmployee) return;
+            const body = document.getElementById('employeeInfoModalBody');
+            body.innerHTML = `
+            <h3>🗑 حذف الموظف <button class="modal-close" data-close="employeeInfoModal">✕</button></h3>
+            <div style="background:rgba(220,38,38,.08);border:1.5px solid #DC2626;border-radius:12px;padding:12px;margin-bottom:10px;">
+                <div style="font-size:13.5px;font-weight:900;color:#DC2626;margin-bottom:6px;">تأكيد حذف ${esc(r.name)}</div>
+                <div style="font-size:12px;font-weight:700;color:var(--text);line-height:1.8;">هيتشال من قايمة الشغل اليومية ومن شاشة التقييمات. سجل حضوره وتقييماته القديمة بتفضل محفوظة في الأرشيف ومش بتتمسح.</div>
+            </div>
+            <button class="btn btn-danger" id="empDelYes" style="width:100%;margin-bottom:8px;">تأكيد الحذف</button>
+            <button class="btn btn-cancel" data-close="employeeInfoModal" style="width:100%;">إلغاء</button>`;
+            body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>closeModal('employeeInfoModal')));
+            const yes = body.querySelector('#empDelYes');
+            if(yes) yes.addEventListener('click', ()=>{
+                const ro = state.roster.find(x=>x.id===id);
+                if(!ro){ closeModal('employeeInfoModal'); return; }
+                ro.active = false;
+                if(!ro.endDate) ro.endDate = state.currentDate;
+                closeModal('employeeInfoModal');
+                saveState();
+                render();
+            });
+            openModal('employeeInfoModal');
+        }
+
         function openEmployeeInfoModal(id){
             const r = state.roster.find(x=>x.id===id);
             if(!r) return;
@@ -11311,10 +11392,41 @@
                 <div><span class="field-label">تاريخ انتهاء الخدمة</span><div>${r.endDate||'—'}</div></div>
             </div>
             ${pinSectionHTML}
+            ${(()=>{
+                const pd = permsFor(id);
+                if(!pd.canDeleteEmployee) return '';
+                return `
+                <div class="divider"></div>
+                <span class="field-label">🗑 حذف الموظف</span>
+                <div id="empDelConfirmWrap" style="display:none;background:rgba(220,38,38,.08);border:1.5px solid #DC2626;border-radius:12px;padding:10px;margin-bottom:8px;">
+                    <div style="font-size:12.5px;font-weight:900;color:#DC2626;margin-bottom:6px;">تأكيد حذف ${esc(r.name)}</div>
+                    <div style="font-size:11.5px;font-weight:700;color:var(--text);line-height:1.8;margin-bottom:8px;">هيتشال من قايمة الشغل اليومية ومن شاشة التقييمات. سجل حضوره وتقييماته القديمة بتفضل محفوظة في الأرشيف ومش بتتمسح.</div>
+                    <button class="btn btn-danger" id="empDelYes" style="width:100%;margin-bottom:6px;">تأكيد الحذف</button>
+                    <button class="btn btn-cancel" id="empDelNo" style="width:100%;">إلغاء</button>
+                </div>
+                <button class="btn btn-cancel" id="empDelOpen" style="width:100%;">🗑 حذف الموظف من القايمة</button>`;
+            })()}
             <button class="btn btn-primary" data-close="employeeInfoModal" style="width:100%;margin-top:14px;">تم</button>
             `;
             const body = document.getElementById('employeeInfoModalBody');
             body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>closeModal('employeeInfoModal')));
+
+            /* الحذف: زرار -> تأكيد ظاهر جوه الشيت -> تنفيذ. مفيش حذف بضغطة واحدة. */
+            const delOpen = body.querySelector('#empDelOpen');
+            const delWrap = body.querySelector('#empDelConfirmWrap');
+            if(delOpen && delWrap){
+                delOpen.addEventListener('click', ()=>{ delWrap.style.display = 'block'; delOpen.style.display = 'none'; });
+                body.querySelector('#empDelNo').addEventListener('click', ()=>{ delWrap.style.display = 'none'; delOpen.style.display = ''; });
+                body.querySelector('#empDelYes').addEventListener('click', ()=>{
+                    const ro = state.roster.find(x=>x.id===id);
+                    if(!ro){ closeModal('employeeInfoModal'); return; }
+                    ro.active = false;
+                    if(!ro.endDate) ro.endDate = state.currentDate;
+                    closeModal('employeeInfoModal');
+                    saveState();
+                    render();
+                });
+            }
 
             if(isManager){
                 const rb = body.querySelector('#empInfoResetBtn');
