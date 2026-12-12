@@ -3128,6 +3128,8 @@
         const ROLE_LABELS_ACCESS = {manager:'مدير', deputy:'نائب مدير', hr:'موارد بشرية', ops:'مدير تشغيل', supervisor:'مشرف', viewer:'عرض فقط', employee:'موظف (صفحتي فقط)'};
         let currentUser = null; // {id, name, pin, level}
         let changePinFormOpen = false;
+        /* مسودة فورم تغيير الباسورد في منيو الحساب (لكل الحسابات) */
+        let amPwDraft = {o:'', n1:'', n2:''};
         /* اللي بيكتبه في خانة تغيير الباسورد بيتحفظ هنا، عشان أي تحديث من السحابة
            أو أي إعادة رسم ما يمسحش كلامه وهو بيكتب. */
         let pinDraft = {o:'', n1:'', n2:''};
@@ -3762,7 +3764,8 @@
             box.style.cssText = 'background:var(--card);color:var(--text);border-radius:18px;padding:16px;max-width:420px;width:100%;direction:rtl;font-family:inherit;';
             const close = ()=>ov.remove();
             /* حسابات الأقسام غير المطبخ (و HR): خروج بس — مفيش تغيير باسورد من هنا */
-            const pwAllowed = !(currentUser && (isPlaceScopeAcc(currentUser) || (currentUser.level==='hr' && !currentUser.isOwner)));
+            /* كل حساب يقدر يغيّر باسورده بنفسه (بشرط إن ليه رقم موبايل بيدخل بيه) */
+            const pwAllowed = !!(currentUser && currentUser.phone);
             const showMenu = ()=>{
                 box.innerHTML = `<div style="font-weight:800;font-size:16px;margin-bottom:12px;">👤 ${esc(currentUser.name)}</div>
                     ${pwAllowed ? `<button class="btn btn-cancel" id="amPw" style="width:100%;margin-bottom:8px;">🔑 تغيير الباسورد</button>` : ''}
@@ -3781,6 +3784,19 @@
                     <div id="amErr" style="color:#EF4444;font-size:12px;min-height:16px;margin-bottom:8px;"></div>
                     <button class="btn btn-primary" id="amSave" style="width:100%;margin-bottom:8px;">حفظ</button>
                     <button class="btn btn-cancel" id="amBack" style="width:100%;">رجوع</button>`;
+                /* نرجّع اللي كتبه لو رجع للفورم تاني، ومفيش حفظ غير لما التلات خانات يتملوا */
+                const fOld = box.querySelector('#amOld'), fN1 = box.querySelector('#amNew1'), fN2 = box.querySelector('#amNew2');
+                fOld.value = amPwDraft.o || ''; fN1.value = amPwDraft.n1 || ''; fN2.value = amPwDraft.n2 || '';
+                const amSaveEl = box.querySelector('#amSave');
+                const syncAmSave = ()=>{
+                    const okAll = !!(fOld.value && fN1.value && fN2.value);
+                    amSaveEl.disabled = !okAll;
+                    amSaveEl.style.opacity = okAll ? '1' : '.5';
+                };
+                [[fOld,'o'],[fN1,'n1'],[fN2,'n2']].forEach(([el,key])=>{
+                    el.addEventListener('input', ()=>{ amPwDraft[key] = el.value; syncAmSave(); });
+                });
+                syncAmSave();
                 box.querySelector('#amBack').onclick = showMenu;
                 box.querySelector('#amSave').onclick = async ()=>{
                     const errEl = box.querySelector('#amErr');
