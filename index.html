@@ -123,6 +123,16 @@
         /* ---------- HEADER ---------- */
         header{background:var(--card);padding:14px 14px 12px;border-radius:0 0 20px 20px;box-shadow:0 1px 3px rgba(0,0,0,.05);}
         .header-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+        .header-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+        /* على الموبايل: الأيقونات تنزل في صف لوحدها تحت الاسم، فمفيش أي تزاحم مع اسم التطبيق */
+        @media (max-width: 600px){
+            .header-row{flex-wrap:wrap;row-gap:0;}
+            .header-actions{flex:0 0 100%;justify-content:flex-start;margin-top:6px;gap:6px;}
+            .header-actions .icon-label-btn{padding:5px 6px;}
+            .header-actions .icon-label-circle{width:28px;height:28px;}
+            .title-wrap h1{font-size:clamp(18px,5.2vw,22px);}
+            .title-wrap span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+        }
         .icon-label-btn{
             border:none;background:var(--bg);border-radius:12px;padding:6px 8px;
             display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;
@@ -185,6 +195,12 @@
         }
         .op-status{display:flex;align-items:center;gap:6px;flex-shrink:0;}
         .op-status #dateLabel{font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap;}
+        @media (max-width: 384px){
+            /* شاشة ضيقة جدًا: سطر التاريخ ينزل على سطرين بدل ما يخرج بره الشاشة */
+            .status-row2{flex-wrap:wrap;row-gap:6px;}
+            .op-status{flex:1 1 100%;justify-content:space-between;}
+            .gold-connector{display:none;}
+        }
         .status-pill{
             display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;
             background:color-mix(in srgb, var(--primary) 14%, var(--card));
@@ -1146,6 +1162,7 @@
                 <h1>عالفحم<span class="brand-accent">MR</span></h1>
                 <span>نظام إدارة الموظفين</span>
             </div>
+            <div class="header-actions">
             <button class="icon-label-btn" id="darkModeBtn" title="الوضع الليلي">
                 <span class="icon-label-circle">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="darkModeIcon"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
@@ -1176,6 +1193,7 @@
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
                 </span>
             </button>
+            </div>
         </div>
         <div class="status-row2" id="userStatusRow" style="display:none;">
             <div class="user-pill" id="userPill"></div>
