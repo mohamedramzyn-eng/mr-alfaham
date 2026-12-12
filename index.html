@@ -609,6 +609,8 @@
         .rtc-sc .sc.s1{background:#EF4444;}.rtc-sc .sc.s2{background:#F97316;}.rtc-sc .sc.s3{background:#EAB308;}.rtc-sc .sc.s4{background:#22C55E;}.rtc-sc .sc.s5{background:#16A34A;}
         .rtc-sc .sc:disabled{opacity:.55;}
         .rtc-note{width:100%;margin-top:8px;min-height:44px;}
+        .rtc-reason{margin:6px 0 4px;min-height:52px;border:1.5px solid #F59E0B;background:rgba(245,158,11,.08);}
+        .rtc-reason.req{border:1.5px solid #DC2626;background:rgba(220,38,38,.07);}
         .shift-badge{display:inline-block;margin-inline-start:8px;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:900;vertical-align:middle;}
         .shift-badge.sb-tap{border:none;cursor:pointer;font-family:inherit;line-height:1.4;}
         .shift-badge.sb-tap:active{transform:scale(.94);}
@@ -1149,6 +1151,11 @@
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="darkModeIcon"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
                 </span>
             </button>
+            <button class="icon-label-btn" id="reportsBtn" title="تقارير التقييمات" style="display:none;">
+                <span class="icon-label-circle">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>
+                </span>
+            </button>
             <button class="icon-label-btn" id="gmDashboardBtn" title="لوحة المدير العام" style="display:none;">
                 <span class="icon-label-circle">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg>
@@ -1199,6 +1206,7 @@
         <div class="result-count" id="resultCount"></div>
         <div class="list" id="list"></div>
     </div>
+    <div id="ratingsScreen" class="hidden"></div>
     <div id="employeeProfileScreen" class="hidden"></div>
     <button class="fab" id="fabAdd" style="display:none;">+</button>
 
@@ -3801,6 +3809,8 @@
             }
             const gmBtn = document.getElementById('gmDashboardBtn');
             if(gmBtn) gmBtn.style.display = (currentUser && currentUser.isOwner===true) ? '' : 'none';
+            const reportsBtn = document.getElementById('reportsBtn');
+            if(reportsBtn) reportsBtn.style.display = reportsAllowed() ? '' : 'none';
             const pill = document.getElementById('userPill');
             if(pill && currentUser){
                 pill.innerHTML = `<span style="font-size:11.5px;font-weight:800;">${esc(currentUser.name)}</span><span class="role-badge ${currentUser.level}">${ROLE_LABELS_ACCESS[currentUser.level]}</span>`;
@@ -4315,6 +4325,35 @@
             emp.ratingSnap = null;
         }
         function ratingStampNow(emp){ if(!emp) return; emp.ratedBy = currentUser ? currentUser.name : ''; emp.ratedAt = new Date().toISOString(); }
+        /* ===== سبب النقصان: إجباري لأي بند أخد أقل من 5 (تقييمات الصالة) ===== */
+        function ratingReasonKey(catKey, subId){ return String(catKey)+'|'+(subId||''); }
+        function ratingReasonGet(emp, catKey, subId){
+            const m = (emp && emp.ratingReasons) ? emp.ratingReasons : {};
+            return String(m[ratingReasonKey(catKey, subId)] || '').trim();
+        }
+        function ratingReasonSet(emp, catKey, subId, v){
+            if(!emp) return;
+            emp.ratingReasons = emp.ratingReasons || {};
+            const k = ratingReasonKey(catKey, subId);
+            const t = String(v==null ? '' : v).trim();
+            if(t) emp.ratingReasons[k] = t; else delete emp.ratingReasons[k];
+        }
+        function ratingMissingReasons(emp, cats){
+            const out = [];
+            (cats||[]).forEach(cat=>{
+                const subs = subsOf(cat);
+                if(subs.length){
+                    subs.forEach(sub=>{
+                        const v = empSubValue(emp, cat.key, sub.id);
+                        if(v>=1 && v<5 && !ratingReasonGet(emp, cat.key, sub.id)) out.push({cat:cat.label, item:sub.label, key:cat.key+'|'+sub.id});
+                    });
+                } else {
+                    const v = Number((emp.ratings||{})[cat.key]) || 0;
+                    if(v>=1 && v<5 && !ratingReasonGet(emp, cat.key, '')) out.push({cat:cat.label, item:cat.label, key:cat.key+'|'});
+                }
+            });
+            return out;
+        }
         function approvalStampText(emp){
             if(!emp || !emp.ratingApprovedAt) return '';
             const d = new Date(emp.ratingApprovedAt);
@@ -5445,7 +5484,7 @@
         function openModal(id){ document.getElementById(id).classList.add('show'); }
         function closeModal(id){
             document.getElementById(id).classList.remove('show');
-            if(id==='editModal') clearBreakTimer();
+            if(id==='editModal'){ clearBreakTimer(); try{ delete document.getElementById(id).dataset.lockBackdrop; }catch(e){} }
         }
 
         function escapeHtml(str){
@@ -5509,12 +5548,14 @@
                 btn.addEventListener('click', ()=>closeModal(btn.dataset.close));
             });
             document.querySelectorAll('.modal-overlay').forEach(ov=>{
-                ov.addEventListener('click', (e)=>{ if(e.target===ov) closeModal(ov.id); });
+                ov.addEventListener('click', (e)=>{ if(e.target===ov && ov.dataset.lockBackdrop!=='1') closeModal(ov.id); });
             });
             document.getElementById('settingsBtn').addEventListener('click', ()=>{ if(!currentUser) return; renderSettingsModal(); openModal('settingsModal'); });
             document.getElementById('gmDashboardBtn').addEventListener('click', ()=>{ if(!currentUser || currentUser.isOwner!==true) return; renderGMDashboard(); openModal('gmDashboardModal'); });
             document.getElementById('onlineUsersBtn').addEventListener('click', ()=>{ renderAccountModal(); openModal('accountModal'); });
             document.getElementById('darkModeBtn').addEventListener('click', toggleDarkMode);
+            const reportsBtnEl = document.getElementById('reportsBtn');
+            if(reportsBtnEl) reportsBtnEl.addEventListener('click', ()=>{ if(!currentUser) return; rpOpen(); });
             document.getElementById('calendarBtn').addEventListener('click', ()=>openModal('dateModal'));
             document.getElementById('confirmDate').addEventListener('click', ()=>{
                 state.currentDate = document.getElementById('datePicker').value || state.currentDate;
@@ -5663,8 +5704,15 @@
                 renderEmployeeProfileScreen();
                 return;
             }
-            document.getElementById('dashboardContent').classList.remove('hidden');
-            document.getElementById('employeeProfileScreen').classList.add('hidden');
+            if(ratingsPageOpen){
+                document.getElementById('dashboardContent').classList.add('hidden');
+                document.getElementById('employeeProfileScreen').classList.add('hidden');
+                document.getElementById('ratingsScreen').classList.remove('hidden');
+            } else {
+                document.getElementById('dashboardContent').classList.remove('hidden');
+                document.getElementById('employeeProfileScreen').classList.add('hidden');
+                document.getElementById('ratingsScreen').classList.add('hidden');
+            }
             renderTiles();
             renderShiftPills();
             renderDeptFilters();
@@ -8365,11 +8413,17 @@
            بنوده الفرعية بدرجة من 1 لـ5، وملاحظة تحت كل قسم، والاعتماد
            لما كل البنود تتقيّم. الدرجة النهائية من 100.
            ============================================================ */
-        function openRatingsOnlySheet(id, dateOverride){
+        function openRatingsOnlySheet(id, dateOverride, opts){
             clearBreakTimer();
+            opts = opts || {};
+            const inPage = !!opts.mount;
             /* الرجوع لشاشة التقييمات بعد ما يتقفل شيت التقييم (زي مسار المطبخ بالظبط) */
-            const cameFromRatings = ratingModalReturnTo==='overview' || !!(document.getElementById('ratingsOverviewModal') && document.getElementById('ratingsOverviewModal').classList.contains('show'));
-            const backToRatings = ()=>{ closeModal('editModal'); if(cameFromRatings){ ratingModalReturnTo = null; renderRatingsOverviewModal(); openModal('ratingsOverviewModal'); } };
+            const cameFromRatings = !inPage && (ratingModalReturnTo==='overview' || !!(document.getElementById('ratingsOverviewModal') && document.getElementById('ratingsOverviewModal').classList.contains('show')));
+            const backToRatings = ()=>{
+                if(inPage){ if(opts.onBack) opts.onBack(); return; }
+                closeModal('editModal');
+                if(cameFromRatings){ ratingModalReturnTo = null; renderRatingsOverviewModal(); openModal('ratingsOverviewModal'); }
+            };
             const date = dateOverride || state.currentDate;
             const emp = getDay(date)[id];
             if(!emp) return;
@@ -8385,7 +8439,7 @@
             const score = approved ? emp.ratingScore : ratingsOnlyScore(emp, cats);
             const notPresent = ratingBlockedByStatus(id, emp);
             const perfect = isPerfectRating(emp);
-            const body = document.getElementById('editModalBody');
+            const body = opts.mount || document.getElementById('editModalBody');
             const okey = id+'|'+date;
             window.__roOpen = window.__roOpen || {};
             if(window.__roOpen[okey] == null){ const f = cats.find(c=>criterionExact(emp,c)==null); window.__roOpen[okey] = f ? f.key : ''; }
@@ -8407,11 +8461,17 @@
                 if(subs.length){
                     items = subs.map((sub,si)=>{
                         const v = x.vals[si];
-                        return `<div class="rtc-it ${v?'':'miss'}"><div class="rtc-l">${escapeHtml(sub.label)}${v?`<em>${RATING_SCORE_LABELS[v]}</em>`:''}</div><div class="rtc-sc">${[1,2,3,4,5].map(n=>`<button type="button" class="sc ${v===n?'on s'+n:''}" ${canEdit?'':'disabled'} data-sub="${cat.key}|${sub.id}" data-v="${n}">${n}</button>`).join('')}</div></div>`;
+                        const need = v>=1 && v<5;
+                        const rsn = need ? ratingReasonGet(emp, cat.key, sub.id) : '';
+                        const rsnBox = need ? `<textarea class="rtc-note rtc-reason${rsn?'':' req'}" data-reason-item="${cat.key}|${sub.id}" ${canEdit?'':'disabled'} placeholder="✍️ سبب النقصان في «${escapeHtml(sub.label)}» (إجباري)">${escapeHtml(rsn)}</textarea>` : '';
+                        return `<div class="rtc-it ${v?'':'miss'}"><div class="rtc-l">${escapeHtml(sub.label)}${v?`<em>${RATING_SCORE_LABELS[v]}</em>`:''}</div><div class="rtc-sc">${[1,2,3,4,5].map(n=>`<button type="button" class="sc ${v===n?'on s'+n:''}" ${canEdit?'':'disabled'} data-sub="${cat.key}|${sub.id}" data-v="${n}">${n}</button>`).join('')}</div></div>` + rsnBox;
                     }).join('');
                 } else {
                     const v = x.vals[0]||0;
-                    items = `<div class="rtc-it ${v?'':'miss'}"><div class="rtc-l">${escapeHtml(cat.label)}${v?`<em>${RATING_SCORE_LABELS[v]}</em>`:''}</div><div class="rtc-sc">${[1,2,3,4,5].map(n=>`<button type="button" class="sc ${v===n?'on s'+n:''}" ${canEdit?'':'disabled'} data-cat="${cat.key}" data-v="${n}">${n}</button>`).join('')}</div></div>`;
+                    const need = v>=1 && v<5;
+                    const rsn = need ? ratingReasonGet(emp, cat.key, '') : '';
+                    const rsnBox = need ? `<textarea class="rtc-note rtc-reason${rsn?'':' req'}" data-reason-item="${cat.key}|" ${canEdit?'':'disabled'} placeholder="✍️ سبب النقصان في «${escapeHtml(cat.label)}» (إجباري)">${escapeHtml(rsn)}</textarea>` : '';
+                    items = `<div class="rtc-it ${v?'':'miss'}"><div class="rtc-l">${escapeHtml(cat.label)}${v?`<em>${RATING_SCORE_LABELS[v]}</em>`:''}</div><div class="rtc-sc">${[1,2,3,4,5].map(n=>`<button type="button" class="sc ${v===n?'on s'+n:''}" ${canEdit?'':'disabled'} data-cat="${cat.key}" data-v="${n}">${n}</button>`).join('')}</div></div>` + rsnBox;
                 }
                 /* قيمة قديمة محفوظة قبل ما البنود الفرعية تتضاف: تفضل ظاهرة كسجل تاريخي، ومش بتتحسب في الدرجة */
                 const legacyVal = (x.ex==null && subs.length && Number((emp.ratings||{})[cat.key])>0) ? Number(emp.ratings[cat.key]) : null;
@@ -8421,6 +8481,8 @@
                 const subsBtn = canEditSubs ? `<button type="button" class="btn btn-cancel" data-subs="${cat.key}" style="width:100%;margin-top:8px;font-size:12px;">✏️ تعديل بنود القسم (${subs.length})</button>` : '';
                 return `<div class="rtc-sec ${openKey===cat.key?'open':''} ${x.done?'full':''}"><button type="button" class="rtc-h" data-tg="${cat.key}"><span class="t">${esc(cat.label)}</span><span class="m">${x.n}/${x.total}${x.ex!=null?` · ${fmtScore1(x.ex)} من 5`:' · —'}</span><span class="ch">▾</span></button><div class="rtc-b">${items}${legacyHTML}${noteBox}${subsBtn}</div></div>`;
             }).join('');
+            const missReasons = ratingMissingReasons(emp, cats);
+            const canApprove = complete && !missReasons.length;
             const note = emp.ratingNote || '';
             const noteHTML = (canEdit || note) ? `
             <div>
@@ -8438,18 +8500,54 @@
                 <div class="rtc-secs">${secInfo.map(x=>`<span class="${x.done?'d':''}">${esc(x.cat.label)}: ${x.ex!=null?fmtScore1(x.ex):'—'}/5</span>`).join('')}</div>
             </div>
             <div class="rtc-legend">1 ضعيف جداً · 2 ضعيف · 3 جيد · 4 جيد جداً · 5 ممتاز</div>
+            <div class="bonus-hint off" id="roReasonWarn" style="${missReasons.length?'':'display:none;'}border-color:#DC2626;color:#DC2626;font-weight:900;">⚠️ لازم تكتب سبب لـ ${missReasons.length} بند ناقص قبل ما تعتمد التقييم.</div>
             <div style="${notPresent?'opacity:.45;pointer-events:none;':''}display:flex;flex-direction:column;gap:8px;">${secsHTML}</div>
             ${noteHTML}
             <div class="bonus-hint off" style="margin-top:8px;">${esc(ratingStampText(emp))}${emp.ratingApprovedAt?' · '+esc(approvalStampText(emp)):''}</div>
             ${(canEditSubs && isCustomPlaceDept(jobDeptOf(id)))?`<button type="button" class="btn btn-cancel" id="placeCriteriaBtn" style="width:100%;font-size:12px;">🏷 بنود المكان الرئيسية (${cats.length})</button>`:''}
-            ${(canEdit && !approved)?`<button class="btn btn-primary" id="roApprove" ${complete?'':'disabled'} style="width:100%;margin-top:10px;${complete?'':'opacity:.5;'}">${complete?'✅ اعتماد التقييم':`كمّل ${left} بند عشان تعتمد التقييم`}</button>`:''}
-            <button class="btn btn-cancel" data-close="editModal" style="width:100%;margin-top:8px;">${approved?'تم':'إغلاق'}</button>`;
+            ${(canEdit && !approved)?`<button class="btn btn-primary" id="roApprove" ${canApprove?'':'disabled'} style="width:100%;margin-top:10px;${canApprove?'':'opacity:.5;'}">${!complete?`كمّل ${left} بند عشان تعتمد التقييم`:(missReasons.length?`✍️ اكتب سبب ${missReasons.length} بند ناقص`:'✅ اعتماد التقييم')}</button>`:''}
+            <button class="btn btn-cancel" data-close="editModal" style="width:100%;margin-top:8px;">${approved?'تم':(inPage?'‹ رجوع للتقييمات':'إغلاق')}</button>`;
             /* عرض بس: أزرار الدرجات تبقى مقفولة ومش شايفها كأنها شغالة */
             if(!canEdit){ body.querySelectorAll('.sc').forEach(b=>{ b.disabled = true; b.style.opacity = '.5'; b.style.cursor = 'default'; }); }
-            const redraw = ()=>{ const sc = body.scrollTop; openRatingsOnlySheet(id, date); document.getElementById('editModalBody').scrollTop = sc; };
+            const redraw = ()=>{
+                const sc = inPage ? window.scrollY : body.scrollTop;
+                openRatingsOnlySheet(id, date, opts);
+                if(inPage){ try{ window.scrollTo(0, sc); }catch(e){} }
+                else document.getElementById('editModalBody').scrollTop = sc;
+            };
             const pcb = body.querySelector('#placeCriteriaBtn');
             if(pcb) pcb.addEventListener('click', ()=>openPlaceCriteriaEditor(id, date));
             body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', backToRatings));
+            /* سبب النقصان: أي بند أخد أقل من 5 لازم يتكتب سببه */
+            const updateReasonUI = ()=>{
+                const e2 = getDay(date)[id];
+                const m2 = ratingMissingReasons(e2, cats);
+                const warn = body.querySelector('#roReasonWarn');
+                if(warn){
+                    if(m2.length){ warn.style.display = ''; warn.textContent = `⚠️ لازم تكتب سبب لـ ${m2.length} بند ناقص قبل ما تعتمد التقييم.`; }
+                    else { warn.style.display = 'none'; }
+                }
+                const btn = body.querySelector('#roApprove');
+                if(btn && ratingsOnlyComplete(e2, cats)){
+                    const ok = !m2.length;
+                    btn.disabled = !ok;
+                    btn.style.opacity = ok ? '1' : '.5';
+                    btn.textContent = ok ? '✅ اعتماد التقييم' : `✍️ اكتب سبب ${m2.length} بند ناقص`;
+                }
+            };
+            body.querySelectorAll('[data-reason-item]').forEach(t=>{
+                t.addEventListener('input', ()=>{ t.classList.toggle('req', !String(t.value||'').trim()); });
+                t.addEventListener('change', ()=>{
+                    const pp = permsFor(id); if(!pp.canRate) return;
+                    const e2 = getDay(date)[id];
+                    const parts = String(t.dataset.reasonItem).split('|');
+                    ratingReasonSet(e2, parts[0], parts[1]||'', t.value);
+                    ratingStampNow(e2);
+                    t.classList.toggle('req', !String(t.value||'').trim());
+                    saveState();
+                    updateReasonUI();
+                });
+            });
             body.querySelectorAll('[data-tg]').forEach(b=>b.addEventListener('click', ()=>{
                 const k = b.getAttribute('data-tg');
                 window.__roOpen = window.__roOpen || {};
@@ -8466,6 +8564,7 @@
                     e.subRatings[ck] = e.subRatings[ck] || {};
                     e.subRatings[ck][sid] = (Number(e.subRatings[ck][sid])===v) ? 0 : v;
                     if(!e.subRatings[ck][sid]) delete e.subRatings[ck][sid];
+                    if(Number(e.subRatings[ck][sid])===5) ratingReasonSet(e, ck, sid, '');
                     const cat = criteriaFor(id).find(c=>c.key===ck);
                     if(cat) recomputeCriterion(e, cat);
                     ratingClearApproval(e);
@@ -8481,6 +8580,7 @@
                     e.ratings = e.ratings || {};
                     e.ratings[ck] = (Number(e.ratings[ck])===v) ? 0 : v;
                     if(!e.ratings[ck]) delete e.ratings[ck];
+                    if(Number(e.ratings[ck])===5) ratingReasonSet(e, ck, '', '');
                     ratingClearApproval(e);
                     ratingStampNow(e);
                     saveState(); render(); redraw();
@@ -8506,6 +8606,17 @@
                 const e = getDay(date)[id];
                 const cc = criteriaFor(id);
                 if(!ratingsOnlyComplete(e, cc)) return;
+                /* نقرأ الأسباب من الشاشة الأول (لو مكتوبة ولسه ما اتسجلتش) */
+                body.querySelectorAll('[data-reason-item]').forEach(t=>{ const parts = String(t.dataset.reasonItem).split('|'); ratingReasonSet(e, parts[0], parts[1]||'', t.value); });
+                const missNow = ratingMissingReasons(e, cc);
+                if(missNow.length){
+                    saveState();
+                    updateReasonUI();
+                    alert('لازم تكتب سبب لكل بند أخد أقل من 5 قبل الاعتماد.\nناقص: ' + missNow.map(m=>m.item).join('، '));
+                    const firstEmpty = Array.from(body.querySelectorAll('[data-reason-item]')).find(t=>!String(t.value||'').trim());
+                    if(firstEmpty){ firstEmpty.classList.add('req'); try{ firstEmpty.focus(); firstEmpty.scrollIntoView({block:'center'}); }catch(err){} }
+                    return;
+                }
                 e.ratingApproved = true;
                 e.ratingScore = ratingsOnlyScore(e, cc);
                 e.ratingApprovedAt = new Date().toISOString();
@@ -8517,6 +8628,9 @@
                 render(); redraw();
             });
             body.querySelectorAll('[data-subs]').forEach(b=>b.addEventListener('click', ()=>openSubsEditor(id, b.dataset.subs, date)));
+            if(inPage) return;
+            /* الشيت ما يقفلش بضغطة على الخلفية: يتقفل بزراره بس */
+            try{ document.getElementById('editModal').dataset.lockBackdrop = '1'; }catch(e){}
             openModal('editModal');
         }
 
@@ -8678,6 +8792,7 @@
 
         /* شاشة التقييمات: بتفتح تلقائي لحساب مدير/مشرف الصالة بعد الدخول */
         function openHallRatingsScreen(){
+            if(ratingsPageAllowed()){ openRatingsPage(); return; }
             ratingsOverviewDate = state.currentDate;
             ratingsOverviewMode = 'day';
             renderRatingsOverviewModal();
@@ -9919,29 +10034,95 @@
         }
 
         let ratingsOverviewDate = '';
+        let ratingsOverviewTarget = null;
+        let ratingsOverviewRole = '';
         let ratingsOverviewSearch = '';
         let ratingsOverviewMode = 'day'; // 'day' | 'month'
         let ratingsOverviewMonth = '';
         let ratingsOverviewDept = '';
         function openRatingsOverviewModal(){
+            if(ratingsPageAllowed()){ openRatingsPage(); return; }
             const p = perms();
             if(!p.canRate && !p.canViewRating) return;
             ratingsOverviewDate = state.currentDate;
             ratingsOverviewMonth = monthKeyOf(state.currentDate);
             ratingsOverviewMode = 'day';
+            ratingsOverviewRole = '';
             renderRatingsOverviewModal();
             openModal('ratingsOverviewModal');
         }
-        function renderRatingsOverviewModal(){
-            const body = document.getElementById('ratingsOverviewModalBody');
+        /* ===== شاشة التقييمات جوه الصفحة (حساب مدير/مشرف المكان) =====
+           مش شيت فوق الداشبورد: بتستبدل محتوى الصفحة، والرجوع بيرجّع الداشبورد. */
+        var ratingsPageOpen = false;
+        var ratingsPageView = {view:'list', empId:null, date:null};
+        function ratingsPageAllowed(){ return !!(currentUser && !currentUser.isOwner && isPlaceScopeAcc(currentUser)); }
+        function openRatingsPage(){
+            if(!ratingsPageAllowed()) return;
+            ratingsPageOpen = true;
+            ratingsPageView = {view:'list', empId:null, date:null};
+            ratingsOverviewDate = state.currentDate;
+            ratingsOverviewMonth = monthKeyOf(state.currentDate);
+            ratingsOverviewMode = 'day';
+            ratingsOverviewRole = '';
+            ratingsOverviewSearch = '';
+            ratingsOverviewTarget = null;
+            render();
+            renderRatingsPage();
+            try{ window.scrollTo(0,0); }catch(e){}
+        }
+        function closeRatingsPage(){
+            ratingsPageOpen = false;
+            ratingsPageView = {view:'list', empId:null, date:null};
+            render();
+            try{ window.scrollTo(0,0); }catch(e){}
+        }
+        function openEmpRatingPage(empId, date){
+            if(!ratingsPageAllowed()) return;
+            ratingsPageOpen = true;
+            ratingsPageView = {view:'emp', empId:empId, date:date || state.currentDate};
+            renderRatingsPage();
+            try{ window.scrollTo(0,0); }catch(e){}
+        }
+        function backToRatingsList(){
+            ratingsPageView = {view:'list', empId:null, date:null};
+            renderRatingsPage();
+            try{ window.scrollTo(0,0); }catch(e){}
+        }
+        function renderRatingsPage(){
+            const el = document.getElementById('ratingsScreen');
+            if(!el) return;
+            if(!ratingsPageOpen){ el.classList.add('hidden'); el.innerHTML = ''; return; }
+            el.classList.remove('hidden');
+            if(ratingsPageView.view==='emp' && ratingsPageView.empId){
+                ratingsOverviewTarget = null;
+                el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;">
+                    <button type="button" class="btn btn-cancel" id="rpEmpBack" style="width:auto;padding:6px 12px;font-size:12.5px;font-weight:900;">‹ رجوع للتقييمات</button>
+                </div><div id="ratingsEmpBody"></div>`;
+                const bk = document.getElementById('rpEmpBack');
+                if(bk) bk.addEventListener('click', backToRatingsList);
+                openRatingsOnlySheet(ratingsPageView.empId, ratingsPageView.date || state.currentDate, {mount: document.getElementById('ratingsEmpBody'), onBack: backToRatingsList});
+                return;
+            }
+            el.innerHTML = '<div id="ratingsPageList"></div>';
+            renderRatingsOverviewModal(document.getElementById('ratingsPageList'));
+        }
+        function renderRatingsOverviewModal(targetEl){
+            const body = targetEl || ratingsOverviewTarget || document.getElementById('ratingsOverviewModalBody');
+            ratingsOverviewTarget = body;
+            const inPage = body.id === 'ratingsPageList';
             if(ratingsOverviewMode==='month'){ renderRatingsOverviewMonth(body); return; }
 
             const date = ratingsOverviewDate || state.currentDate;
             const q = (ratingsOverviewSearch||'').trim().toLowerCase();
-            const day = dayList(date)
+            const dayAll = dayList(date)
                 .filter(e=>{ const pf = permsFor(e.id); return pf.canRate || pf.canViewRating; })
-                .filter(e=> !q || getEmpName(e.id).toLowerCase().includes(q))
                 .filter(e=> !ratingsOverviewDept || jobDeptOf(e.id)===ratingsOverviewDept);
+            const roleOptions = [];
+            dayAll.forEach(e=>{ const rk = getEmpRole(e.id); if(rk && roleOptions.indexOf(rk)<0) roleOptions.push(rk); });
+            if(ratingsOverviewRole && roleOptions.indexOf(ratingsOverviewRole)<0) ratingsOverviewRole = '';
+            const day = dayAll
+                .filter(e=> !q || getEmpName(e.id).toLowerCase().includes(q))
+                .filter(e=> !ratingsOverviewRole || getEmpRole(e.id)===ratingsOverviewRole);
             const withAvg = day.map(e=>{
                 const rated = ratedCategoriesOf(e);
                 const avg = rated.length ? rated.reduce((s,c)=>s+e.ratings[c.key],0)/rated.length : 0;
@@ -9999,11 +10180,16 @@
             const rows = supL.length ? grpHTML('👔 المشرفين', supL) + grpHTML('🍳 باقي المطبخ والفريق', othL) : othL.map(mkRow).join('');
 
             const html = `
-            <h3>⭐ تقييمات الموظفين <button class="modal-close" data-close="ratingsOverviewModal">✕</button></h3>
+            ${inPage ? `<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;">
+                <button type="button" class="btn btn-cancel" id="rpPageBack" style="width:auto;padding:6px 12px;font-size:12.5px;font-weight:900;">‹ رجوع</button>
+                <div style="font-size:16px;font-weight:900;">⭐ تقييمات الموظفين</div>
+            </div>` : `<h3>⭐ تقييمات الموظفين <button class="modal-close" data-close="ratingsOverviewModal">✕</button></h3>`}
             <button class="btn btn-cancel" id="ratingsMonthToggleBtn" style="width:100%;margin-bottom:10px;">📅 أداء الشهر كله</button>
-            <button class="btn btn-cancel" id="rpOpenBtn" style="width:100%;margin-bottom:10px;">📊 تقارير التقييمات</button>
             ${placeChipsHTML()}
-            <input id="ratingsSearchInput" placeholder="🔎 بحث بالاسم..." value="${esc(ratingsOverviewSearch||'')}" style="width:100%;margin-bottom:8px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg,transparent);color:var(--text);font-family:inherit;font-size:13px;font-weight:700;padding:9px;">
+            <div style="display:flex;gap:8px;margin-bottom:8px;align-items:stretch;">
+                <input id="ratingsSearchInput" placeholder="🔎 بحث بالاسم..." value="${esc(ratingsOverviewSearch||'')}" style="flex:1;min-width:0;border-radius:10px;border:1px solid var(--border);background:var(--input-bg,transparent);color:var(--text);font-family:inherit;font-size:13px;font-weight:700;padding:9px;">
+                ${(inPage && roleOptions.length>1) ? `<select id="ratingsRoleFilter" style="width:auto;max-width:45%;border-radius:10px;border:1px solid var(--border);background:var(--input-bg,transparent);color:var(--text);font-family:inherit;font-size:12.5px;font-weight:800;padding:9px 6px;"><option value="">كل الوظايف</option>${roleOptions.map(rk=>`<option value="${esc(rk)}" ${ratingsOverviewRole===rk?'selected':''}>${esc(ROLE_LABELS[rk]||rk)}</option>`).join('')}</select>` : ''}
+            </div>
             <div class="rt-month-nav" style="margin-bottom:12px;">
                 <span class="arrow" data-day-nav="next">›</span>
                 <span class="lbl" style="position:relative;">
@@ -10020,7 +10206,11 @@
             ${rows || `<div class="empty-state">مفيش موظفين في قايمة الشغل اليوم.</div>`}`;
 
             body.innerHTML = html;
-            body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>closeModal('ratingsOverviewModal')));
+            body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>{ if(inPage) closeRatingsPage(); else closeModal('ratingsOverviewModal'); }));
+            const pageBackBtn = body.querySelector('#rpPageBack');
+            if(pageBackBtn) pageBackBtn.addEventListener('click', closeRatingsPage);
+            const roleFilterSel = body.querySelector('#ratingsRoleFilter');
+            if(roleFilterSel) roleFilterSel.addEventListener('change', ()=>{ ratingsOverviewRole = roleFilterSel.value; renderRatingsOverviewModal(); });
             const monthToggleBtn = body.querySelector('#ratingsMonthToggleBtn');
             if(monthToggleBtn) monthToggleBtn.addEventListener('click', ()=>{
                 ratingsOverviewMonth = monthKeyOf(date);
@@ -10049,6 +10239,7 @@
             body.querySelectorAll('[data-rate-emp]').forEach(btn=>{
                 btn.addEventListener('click', (ev)=>{
                     ev.stopPropagation();
+                    if(inPage){ openEmpRatingPage(btn.dataset.rateEmp, date); return; }
                     ratingModalReturnTo = 'overview';
                     closeModal('ratingsOverviewModal');
                     openRatingModal(btn.dataset.rateEmp, date);
@@ -10056,7 +10247,7 @@
             });
             body.querySelectorAll('[data-open-emp]').forEach(card=>{
                 card.addEventListener('click', ()=>{
-                    closeModal('ratingsOverviewModal');
+                    if(!inPage) closeModal('ratingsOverviewModal');
                     openEmployeeRatingsDetail(card.dataset.openEmp);
                 });
             });
@@ -10127,7 +10318,7 @@
             </div>` : '';
 
             const html = `
-            <h3>⭐ أداء الشهر كله <button class="modal-close" data-close="ratingsOverviewModal">✕</button></h3>
+            ${body.id==='ratingsPageList' ? `<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;"><button type="button" class="btn btn-cancel" id="rpMonthBack" style="width:auto;padding:6px 12px;font-size:12.5px;font-weight:900;">‹ رجوع</button><div style="font-size:16px;font-weight:900;">⭐ أداء الشهر كله</div></div>` : `<h3>⭐ أداء الشهر كله <button class="modal-close" data-close="ratingsOverviewModal">✕</button></h3>`}
             <button class="btn btn-cancel" id="ratingsDayToggleBtn" style="width:100%;margin-bottom:10px;">📅 رجوع لعرض يوم بيوم</button>
             ${placeChipsHTML()}
             <div class="rt-month-nav" style="margin-bottom:12px;">
@@ -10145,6 +10336,8 @@
 
             body.innerHTML = html;
             body.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>closeModal('ratingsOverviewModal')));
+            const monthBackBtn = body.querySelector('#rpMonthBack');
+            if(monthBackBtn) monthBackBtn.addEventListener('click', ()=>{ ratingsOverviewMode = 'day'; renderRatingsOverviewModal(); });
             const dayToggleBtn = body.querySelector('#ratingsDayToggleBtn');
             if(dayToggleBtn) dayToggleBtn.addEventListener('click', ()=>{
                 ratingsOverviewMode = 'day';
@@ -12350,8 +12543,17 @@
             const pb = el.querySelector('#rpPrintBtn'); if(pb) pb.addEventListener('click', rpPrint);
             const xb = el.querySelector('#rpCsvBtn'); if(xb) xb.addEventListener('click', rpExportCSV);
         }
+        function reportsAllowed(){
+            if(!currentUser) return false;
+            if(currentUser.level==='employee') return false;
+            if(currentUser.isOwner) return true;
+            if(currentUser.level==='hr') return true;
+            if(isPlaceScopeAcc(currentUser)) return true;
+            const p = perms();
+            return !!(p.canRate || p.canViewRating);
+        }
         function rpOpen(){
-            if(!(perms().canRate || perms().canViewRating || (currentUser && currentUser.level==='hr'))) return;
+            if(!reportsAllowed()) return;
             let el = document.getElementById('rpScreen');
             if(!el){
                 el = document.createElement('div');
