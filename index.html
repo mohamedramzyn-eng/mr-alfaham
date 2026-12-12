@@ -3905,8 +3905,10 @@
             if(empDelBtn) empDelBtn.style.display = p.canDeleteEmployee ? '' : 'none';
             const pill = document.getElementById('userPill');
             if(pill && currentUser){
+                /* مسمّى العرض بس: وظيفة صاحب الحساب في الروستر (مدير المطعم / سوبر فايزر).
+                   الصلاحيات نفسها مالهاش علاقة بالمسمّى. */
                 const accRoleLabel = isPlaceScopeAcc(currentUser)
-                    ? ('مدير ' + (deptLabelOf(placeDeptOfAcc(currentUser)) || 'المكان'))
+                    ? (ROLE_LABELS[linkedEmpRole(currentUser)] || 'مدير المطعم')
                     : (ROLE_LABELS_ACCESS[currentUser.level] || '');
                 pill.innerHTML = `<span style="font-size:11.5px;font-weight:800;">${esc(currentUser.name)}</span><span class="role-badge ${currentUser.level}">${esc(accRoleLabel)}</span>`;
             }
