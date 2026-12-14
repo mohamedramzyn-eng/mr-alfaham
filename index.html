@@ -3068,7 +3068,8 @@
             headwaiter:'هيد ويتر', waiter:'ويتر',
             headcashier:'هيد كاشير', cashier:'كاشير',
             headpicker:'هيد بيك أب', picker:'بيك أب',
-            steward:'استيور'
+            steward:'استيور',
+            storeManager:'مدير المخزن', store_staff:'موظف مخزن'
         };
         /* الوظائف اللي بتتبع قسم "الصالة" (مقابل باقي الوظائف اللي بتتبع
            المطبخ أو الإدارة). بتُستخدم في حد البريك (60 د للصالة) وفي
@@ -3318,7 +3319,7 @@
                 const ph = normPhone(r.phone);
                 if(ph.length<9){ noPhone.push(r.name); return; }
                 if(state.accounts.some(a=>normPhone(a.phone)===ph)){ skipped.push(r.name); return; }
-                const acc = {id: accId(), name: r.name, level:'employee', empId: r.id, phone: ph, department: lvDeptOf(r)};
+                const acc = {id: accId(), name: r.name, level:'employee', empId: r.id, phone: ph, department: accDeptOfEmp(r)};
                 state.accounts.push(acc);
                 created.push({acc, pw: genPassword()});
             });
@@ -3414,11 +3415,21 @@
         /* مين يقدر يحذف موظف: المدير العام، وHR (سارة)، ومسؤول المكان (مدير الصالة).
            الحذف عندهم = إنهاء خدمة (الموظف يخرج من قايمة الشغل وسجله يفضل في الأرشيف)،
            والمسح النهائي لبياناته بيفضل للمدير العام بس. */
+        /* مسؤول المكان = حساب مربوط بكارت وظيفته «مدير ...» في مكانه (مدير المطعم،
+           مدير المخزن، وأي مكان جديد). مش مرتبط بالصالة بالذات. */
+        function isPlaceManagerAcc(acc){
+            if(!isPlaceScopeAcc(acc)) return false;
+            const role = linkedEmpRole(acc);
+            if(!role) return false;
+            const j = roleJob(role);
+            const label = String(ROLE_LABELS[role] || (j && j.label) || '');
+            return label.indexOf('مدير') >= 0 || /Manager$/.test(String(role));
+        }
         function canDeleteEmployees(){
             if(!currentUser) return false;
             if(currentUser.isOwner) return true;
             if(currentUser.level==='hr') return true;
-            if(isPlaceScopeAcc(currentUser) && isHallManagerAcc(currentUser)) return true;
+            if(isPlaceManagerAcc(currentUser)) return true;
             return false;
         }
 
@@ -4171,8 +4182,38 @@
            الافتراضية القديمة فوق، عشان محدش يخسر وظيفة أو معيار كان
            شغال بيه بالفعل قبل الميزة دي.
            ============================================================ */
+        /* معايير المخزن: نفس بنود موظف المخزن الموجودة في بياناته، عشان
+           التقييمات القديمة تفضل مقروءة ومتتكررش بنود جديدة. */
+        const STORE_CRITERIA = [
+            {key:'stockCount', label:'دقة الجرد'},
+            {key:'storageOrder', label:'ترتيب التخزين'},
+            {key:'expiryFollow', label:'متابعة الصلاحية'},
+            {key:'receiving', label:'الاستلام والتسليم'},
+            {key:'safetyStore', label:'السلامة'}
+        ];
+        /* قسم المخزن بيضيف وظيفتين لو مش موجودين: «مدير المخزن» و«موظف مخزن».
+           إضافي بس: أي وظيفة موجودة في المخزن بتفضل زي ما هي، ومفيش أي وظيفة
+           تانية بتتلمس. */
+        function migrateStoreSectionIfNeeded(){
+            if(!Array.isArray(state.jobRoles)) state.jobRoles = [];
+            let changed = false;
+            const storeJobs = state.jobRoles.filter(j=>j && j.dept==='store');
+            const hasKey = k=>state.jobRoles.some(j=>j && j.key===k);
+            const addRole = (key,label)=>{
+                if(hasKey(key)) return;
+                state.jobRoles.push({key, label, dept:'store', hidden:false,
+                    criteria: STORE_CRITERIA.map(c=>({key:c.key, label:c.label}))});
+                changed = true;
+            };
+            const hasManagerRole = storeJobs.some(j=>String(j.label||'').indexOf('مدير')>=0);
+            const hasStaffRole = storeJobs.some(j=>String(j.label||'').indexOf('مدير')<0);
+            if(!hasManagerRole) addRole('storeManager','مدير المخزن');
+            if(!hasStaffRole) addRole('store_staff','موظف مخزن');
+            return changed;
+        }
         function migrateJobRolesIfNeeded(){
-            if(state.jobRoles && state.jobRoles.length) return false;
+            let changed = false;
+            if(state.jobRoles && state.jobRoles.length){ changed = migrateStoreSectionIfNeeded(); return changed; }
             state.jobRoles = Object.keys(DEFAULT_ROLE_LABELS).map(key=>({
                 key,
                 label: DEFAULT_ROLE_LABELS[key],
@@ -4180,7 +4221,9 @@
                 hidden: false,
                 criteria: (DEFAULT_ROLE_RATING_CATEGORIES[key] || RATING_CATEGORIES).map(c=>({key:c.key, label:c.label}))
             }));
-            return true;
+            changed = true;
+            if(migrateStoreSectionIfNeeded()) changed = true;
+            return changed;
         }
         /* بتعيد بناء ROLE_LABELS / HALL_ROLES / ROLE_RATING_CATEGORIES /
            ALL_RATING_CATEGORIES من state.jobRoles — بتتنادى بعد أي تحميل
@@ -4267,6 +4310,8 @@
         let ownerView = (()=>{ try{ return localStorage.getItem('mr_owner_view')||''; }catch(e){ return ''; } })();
         function accountDept(){
             if(!currentUser || currentUser.isOwner) return '';
+            /* حساب مسؤول مكان (صالة/مخزن/معمل): قسمه هو قسم كارته، مش تخمين من مستواه */
+            if(isPlaceScopeAcc(currentUser)) return placeDeptOfAcc(currentUser);
             if(currentUser.department) return currentUser.department;
             if(currentUser.level==='employee' && currentUser.empId){
                 const r = state.roster.find(x=>x.id===currentUser.empId);
@@ -4280,11 +4325,13 @@
             return !!(r && HALL_ROLES.includes(r.role));
         }
         function ratingBlockedByStatus(id, emp){
-            return !isHallEmpId(id) && emp.status !== 'present';
+            /* أي مكان غير المطبخ (صالة/مخزن/معمل) بيتقيّم من غير ما يستنى الحضور */
+            return !isRatingsOnlyEmp(id) && emp.status !== 'present';
         }
         /* ===== سجل الأماكن/الأقسام + نطاق الوظايف + هوية مدير ومشرف الصالة ===== */
         function defaultDepartments(){
-            return [{key:'hall', label:'الصالة', ratingsOnly:true}, {key:'kitchen', label:'المطبخ', ratingsOnly:false}];
+            return [{key:'hall', label:'الصالة', ratingsOnly:true}, {key:'kitchen', label:'المطبخ', ratingsOnly:false},
+                    {key:'store', label:'المخزن', ratingsOnly:true}];
         }
         function jobDeptOf(empId){
             const j = roleJob(getEmpRole(empId));
@@ -5776,7 +5823,7 @@
                 if(isManagerUser()){
                     const ph = normPhone(phone);
                     if(ph.length>=9 && !state.accounts.some(a=>normPhone(a.phone)===ph)){
-                        const accNew = {id: accId(), name, level:'employee', empId: id, phone: ph, department: lvDeptOf({role})};
+                        const accNew = {id: accId(), name, level:'employee', empId: id, phone: ph, department: accDeptOfEmp({role})};
                         state.accounts.push(accNew); autoCred = {acc: accNew, pw: genPassword()};
                     }
                 }
@@ -11173,6 +11220,13 @@
         function lvEmpById(id){ return state.roster.find(r=>r.id===id); }
         function lvJob(emp){ return (emp && ROLE_LABELS[emp.role]) || ''; }
         function lvDeptOf(emp){ return HALL_ROLES.includes(emp.role) ? 'hall' : 'kitchen'; }
+        /* قسم حساب الدخول اللي بيتعمل لموظف: قسم وظيفته الحقيقي (صالة/مخزن/معمل/مطبخ) */
+        function accDeptOfEmp(emp){
+            const role = emp && emp.role;
+            const j = role ? roleJob(role) : null;
+            if(j && j.dept) return j.dept;
+            return HALL_ROLES.includes(role) ? 'hall' : 'kitchen';
+        }
         function lvVisibleEmps(){ return state.roster.filter(r=>r.active!==false && isRoleVisibleToCurrentUser(r.role)); }
         /* أسماء يوم معيّن بترتيب الروستر. onlyVisible=true بتخبّي موظفين قسم تاني عن المشرف المقيّد بقسم. */
         function lvDay(key, onlyVisible){
@@ -11591,7 +11645,7 @@
                         if(ph.length<9){ errEl.textContent = 'رقم الموبايل غير صحيح'; return; }
                     }
                     if(state.accounts.some(a=>(!acc || a.id!==acc.id) && normPhone(a.phone)===ph)){ errEl.textContent = 'الرقم ده مستخدم في حساب تاني.'; return; }
-                    if(!acc){ acc = {id: accId(), name: r.name, level:'employee', empId: id, phone: ph, department: lvDeptOf(r)}; state.accounts.push(acc); }
+                    if(!acc){ acc = {id: accId(), name: r.name, level:'employee', empId: id, phone: ph, department: accDeptOfEmp(r)}; state.accounts.push(acc); }
                     else { acc.phone = ph; }
                     const pw = genPassword();
                     saveState();
