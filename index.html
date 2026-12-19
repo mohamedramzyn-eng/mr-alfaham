@@ -656,10 +656,16 @@
         .sch-q{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-family:inherit;margin-bottom:8px;}
         .sch-emp{background:var(--card);border-radius:12px;padding:9px 10px;margin-bottom:8px;display:flex;flex-direction:column;gap:7px;}
         .sch-emp.off{opacity:.75;outline:2px dashed var(--leave);}
-        .sch-emp-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+        .sch-emp-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 8px;}
         .sch-emp-h b{font-size:14px;}.sch-emp-h small{color:var(--muted);font-weight:700;font-size:11px;}
-.sch-emp-h .sch-role{color:var(--muted);font-weight:800;font-size:11px;font-family:inherit;background:transparent;border:1px dashed rgba(148,163,184,.65);border-radius:9px;padding:2px 8px;max-width:62%;cursor:pointer;}
-.sch-emp-h .sch-role:focus{outline:none;border-color:var(--primary);}
+.sch-picks{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.sch-pk{display:inline-flex;align-items:center;gap:5px;border:1px dashed rgba(148,163,184,.7);border-radius:10px;padding:2px 7px;background:#f8fafc;}
+.sch-pk em{font-style:normal;font-size:9.5px;font-weight:800;color:var(--muted);white-space:nowrap;}
+.sch-pk .sch-role{color:var(--muted);font-weight:800;font-size:11.5px;font-family:inherit;background:transparent;border:0;padding:0;cursor:pointer;max-width:96px;}
+.sch-pk .sch-role:focus{outline:none;}
+.sch-pk-st .sch-role{color:#111;font-weight:900;}
+.sch-pk-st.sch-chg{border-style:solid;border-color:var(--primary);background:#fef2f2;}
+.sch-pk-st.sch-chg em,.sch-pk-st.sch-chg .sch-role{color:var(--primary);}
         .sch-emp-r{display:flex;gap:6px;}
         .sch-emp-r button{flex:1;border:1.5px solid var(--border);background:var(--bg);color:var(--muted);border-radius:99px;padding:7px 2px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;}
         .sch-emp-r button.sch-sh.on.sb-open{background:#F59E0B;color:#1c1300;border-color:#F59E0B;}
@@ -5249,6 +5255,18 @@
             const r = state.roster.find(x=>x.id===id);
             return r?(r.role||'supervisor'):'supervisor';
         }
+        /* معدة/موقع اليوم: بيقرا من سجل اليوم، ولو مفيش بيرجع للوظيفة الأصلية */
+        function dayStationOf(id, date){
+            const d = state.systemData && state.systemData[date || state.currentDate];
+            const e = d && d[id];
+            const s = e && e.station;
+            if(s && (ROLE_LABELS[s] || (state.jobRoles||[]).some(j=>j.key===s))) return s;
+            return getEmpRole(id);
+        }
+        function setDayStation(id, key, date){
+            const e = getDay(date || state.currentDate)[id]; if(!e) return;
+            if(!key || key === getEmpRole(id)) delete e.station; else e.station = key;
+        }
         function findEmp(id){ return getDay(state.currentDate)[id]; }
         function currentManagerId(){
             const r = state.roster.find(x=>x.role==='manager');
@@ -6780,7 +6798,7 @@
             const shOf = e => SHIFT_KEY_LABELS[e.shift] ? e.shift : 'open';
             const nm = e => getEmpName(e.id);
             const leave = list.filter(e=>schedIsLeave(e,date)), work = list.filter(e=>!schedIsLeave(e,date));
-            const stationsOf = sh => { const m = {}; work.filter(e=>shOf(e)===sh).forEach(e=>{ const r = getEmpRole(e.id); (m[r] = m[r] || []).push(e); });
+            const stationsOf = sh => { const m = {}; work.filter(e=>shOf(e)===sh).forEach(e=>{ const r = dayStationOf(e.id,date); (m[r] = m[r] || []).push(e); });
                 return Object.keys(m).sort((a,b)=>rank(a)-rank(b)).map(r=>({r, list:m[r].sort((a,b)=>nm(a).localeCompare(nm(b),'ar'))})); };
             const timesLines = sh => { const ds = [...new Set(work.filter(e=>shOf(e)===sh).map(e=>deptOf(getEmpRole(e.id))))];
                 return ds.map(d=>{ const t = shiftRangeText(d, sh); return t ? ((ds.length>1 ? (d==='hall'?'الصالة: ':'المطبخ: ') : '') + t) : ''; }).filter(Boolean); };
@@ -6944,7 +6962,7 @@
                     const h = RH(e), ct = schedCustomTime(e), my = ct ? ry+h/2-14 : ry+h/2;
                     x.fillStyle = k%2 ? '#F3F4F6' : '#FFFFFF'; x.fillRect(cx,ry,CW,h);
                     txt(getEmpName(e.id), nameCx, my, '800 30px '+F, '#111', 'center', nameW-14);
-                    txt(ROLE_LABELS[getEmpRole(e.id)]||'', secCx, my, '700 27px '+F, '#374151', 'center', secW-12);
+                    txt(ROLE_LABELS[dayStationOf(e.id,date)]||'', secCx, my, '700 27px '+F, '#374151', 'center', secW-12);
                     if(ct) txt(ct, cx+CW/2, ry+h/2+22, '800 20px '+F, '#c2410c', 'center', CW-20);
                     ry += h; bounds.push(ry); k++;
                 });
@@ -7015,7 +7033,12 @@
                 const id = e.id, leave = schedIsLeave(e, sd), here = e.status==='present';
                 const sh = SHIFT_KEY_LABELS[e.shift] ? e.shift : 'open', t = e.schedTime || {};
                 return `<div class="sch-emp${leave?' off':''}" data-id="${id}">
-                    <div class="sch-emp-h"><b>${escapeHtml(getEmpName(id))}</b><select class="sch-role" data-role="1" title="المسمى / المعدة">${jobRoleOptionsHTML(getEmpRole(id), addEmpDeptKeys())}</select></div>
+                    <div class="sch-emp-h"><b>${escapeHtml(getEmpName(id))}</b>
+                        <div class="sch-picks">
+                            <span class="sch-pk sch-pk-st${dayStationOf(id,sd)!==getEmpRole(id)?' sch-chg':''}" title="معدة/موقع اليوم — للنهارده بس"><em>${dayStationOf(id,sd)!==getEmpRole(id)?'● ':''}معدة اليوم</em><select class="sch-role" data-station="1">${dayStationOf(id,sd)!==getEmpRole(id)?'<option value="">↺ زي الأصل</option>':''}${jobRoleOptionsHTML(dayStationOf(id,sd), addEmpDeptKeys())}</select></span>
+                            <span class="sch-pk sch-pk-orig" title="الوظيفة الأصلية — بتتغير لكل الأيام"><em>الوظيفة الأصلية</em><select class="sch-role" data-role="1">${jobRoleOptionsHTML(getEmpRole(id), addEmpDeptKeys())}</select></span>
+                        </div>
+                    </div>
                     <div class="sch-emp-r">
                         ${['open','between','last'].map(k=>`<button type="button" class="sch-sh sb-${k}${sh===k?' on':''}" data-sh="${k}">${SHIFT_KEY_LABELS[k]}</button>`).join('')}
                         <button type="button" class="sch-lv${leave?' on':''}" data-lv="1" ${here?'disabled title="الموظف حاضر دلوقتي"':''}>🏖️ إجازة</button>
@@ -7069,6 +7092,15 @@
                 saveState(); refreshRow(row); changed();
             });
             edBody.addEventListener('change', ev=>{
+                const stSel = ev.target.closest('[data-station]');
+                if(stSel){
+                    const row = rowOf(stSel); if(!row) return;
+                    setDayStation(row.dataset.id, stSel.value, sd);
+                    saveState();
+                    refreshRow(row);
+                    changed();
+                    return;
+                }
                 const sel = ev.target.closest('[data-role]');
                 if(sel){
                     const row = rowOf(sel); if(!row) return;
