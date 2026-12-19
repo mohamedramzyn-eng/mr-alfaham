@@ -658,6 +658,8 @@
         .sch-emp.off{opacity:.75;outline:2px dashed var(--leave);}
         .sch-emp-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
         .sch-emp-h b{font-size:14px;}.sch-emp-h small{color:var(--muted);font-weight:700;font-size:11px;}
+.sch-emp-h .sch-role{color:var(--muted);font-weight:800;font-size:11px;font-family:inherit;background:transparent;border:1px dashed rgba(148,163,184,.65);border-radius:9px;padding:2px 8px;max-width:62%;cursor:pointer;}
+.sch-emp-h .sch-role:focus{outline:none;border-color:var(--primary);}
         .sch-emp-r{display:flex;gap:6px;}
         .sch-emp-r button{flex:1;border:1.5px solid var(--border);background:var(--bg);color:var(--muted);border-radius:99px;padding:7px 2px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;}
         .sch-emp-r button.sch-sh.on.sb-open{background:#F59E0B;color:#1c1300;border-color:#F59E0B;}
@@ -7013,7 +7015,7 @@
                 const id = e.id, leave = schedIsLeave(e, sd), here = e.status==='present';
                 const sh = SHIFT_KEY_LABELS[e.shift] ? e.shift : 'open', t = e.schedTime || {};
                 return `<div class="sch-emp${leave?' off':''}" data-id="${id}">
-                    <div class="sch-emp-h"><b>${escapeHtml(getEmpName(id))}</b><small>${escapeHtml(ROLE_LABELS[getEmpRole(id)]||'')}</small></div>
+                    <div class="sch-emp-h"><b>${escapeHtml(getEmpName(id))}</b><select class="sch-role" data-role="1" title="المسمى / المعدة">${jobRoleOptionsHTML(getEmpRole(id), addEmpDeptKeys())}</select></div>
                     <div class="sch-emp-r">
                         ${['open','between','last'].map(k=>`<button type="button" class="sch-sh sb-${k}${sh===k?' on':''}" data-sh="${k}">${SHIFT_KEY_LABELS[k]}</button>`).join('')}
                         <button type="button" class="sch-lv${leave?' on':''}" data-lv="1" ${here?'disabled title="الموظف حاضر دلوقتي"':''}>🏖️ إجازة</button>
@@ -7067,6 +7069,15 @@
                 saveState(); refreshRow(row); changed();
             });
             edBody.addEventListener('change', ev=>{
+                const sel = ev.target.closest('[data-role]');
+                if(sel){
+                    const row = rowOf(sel); if(!row) return;
+                    assignRole(row.dataset.id, sel.value);
+                    saveState();
+                    refreshRow(row);
+                    changed();
+                    return;
+                }
                 const inp = ev.target.closest('input[data-t]'); if(!inp) return;
                 const row = rowOf(inp), id = row.dataset.id, e = dayObj()[id]; if(!e) return;
                 const st = row.querySelector('input[data-t="start"]').value, en = row.querySelector('input[data-t="end"]').value;
