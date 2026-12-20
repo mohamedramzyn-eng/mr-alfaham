@@ -1716,7 +1716,7 @@
             items.forEach(({acc, pw})=>{
                 /* الرسالة اللي بتتبعت للموظف: الرقم والباسورد الأول، وبعدهم
                    لينك التطبيق وخطوات تثبيته على الموبايل. */
-                const msg = `أهلاً ${acc.name}\nبيانات دخولك لتطبيق الحضور:\nرقم الموبايل: 0${normPhone(acc.phone)}\nالباسورد: ${pw}\n(يفضّل تغيّر الباسورد من صفحتك بعد أول دخول)\n\nلينك التطبيق:\n${MR_APP_URL}\n\nتثبيته على الموبايل:\nأندرويد (كروم): افتح اللينك ← ⋮ ← «إضافة إلى الشاشة الرئيسية».\nآيفون (سفاري): افتح اللينك ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية».`;
+                const msg = `أهلاً ${acc.name}\nبيانات دخولك لتطبيق الحضور:\nرقم الموبايل: 0${normPhone(acc.phone)}\nالباسورد: ${pw}\n(يفضّل تغيّر الباسورد من صفحتك بعد أول دخول)\n\nلينك التطبيق:\n${MR_APP_URL}\n\nفيديو الشرح:\n${MR_APP_URL}howto.mp4\n\nتثبيته على الموبايل:\nأندرويد (كروم): افتح اللينك ← ⋮ ← «إضافة إلى الشاشة الرئيسية».\nآيفون (سفاري): افتح اللينك ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية».`;
                 lines.push(`${acc.name} | 0${normPhone(acc.phone)} | ${pw}`);
                 const row = document.createElement('div'); row.style.cssText = 'background:var(--bg);border-radius:12px;padding:10px 12px;margin-bottom:8px;';
                 const n = document.createElement('div'); n.style.cssText = 'font-weight:800;'; n.textContent = acc.name; row.appendChild(n);
