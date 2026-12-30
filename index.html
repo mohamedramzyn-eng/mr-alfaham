@@ -666,29 +666,6 @@
 .sch-pk-st .sch-role{color:#111;font-weight:900;}
 .sch-pk-st.sch-chg{border-style:solid;border-color:var(--primary);background:#fef2f2;}
 .sch-pk-st.sch-chg em,.sch-pk-st.sch-chg .sch-role{color:var(--primary);}
-        /* ---------- تشييك آخر الشهر ---------- */
-        .mc-bar{display:flex;align-items:center;gap:8px;margin:6px 0 10px;}
-        .mc-nav{flex:0 0 auto;border:1.5px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:8px 12px;font-weight:900;font-size:12.5px;font-family:inherit;cursor:pointer;}
-        .mc-title{flex:1;text-align:center;font-weight:900;font-size:15px;color:var(--text);}
-        .mc-sum{background:#F8FAFC;border:1px solid var(--border);border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800;color:var(--muted);line-height:1.95;margin-bottom:10px;}
-        .mc-sum b{color:var(--text);}
-        .mc-row{border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px;background:#fff;}
-        .mc-rowh{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;}
-        .mc-rowh b{font-size:14px;color:var(--text);}
-        .mc-job{font-size:10.5px;font-weight:800;color:var(--muted);border:1px dashed rgba(148,163,184,.7);border-radius:9px;padding:1px 7px;}
-        .mc-done{margin-inline-start:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:900;color:var(--muted);cursor:pointer;}
-        .mc-grid{display:flex;gap:8px;margin-bottom:8px;}
-        .mc-f{flex:1;display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;color:var(--muted);}
-        .mc-f input{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:8px;font-family:inherit;font-size:14px;font-weight:800;text-align:center;background:#fff;color:var(--text);}
-        .mc-ded{display:flex;gap:6px;margin-bottom:6px;}
-        .mc-ded input{border:1.5px solid var(--border);border-radius:10px;padding:7px 8px;font-family:inherit;font-size:12.5px;font-weight:700;background:#fff;color:var(--text);min-width:0;}
-        .mc-ded input[data-ded="amount"]{flex:0 0 84px;text-align:center;}
-        .mc-ded input[data-ded="reason"]{flex:1;}
-        .mc-ded button{flex:0 0 auto;border:0;background:#FEE2E2;color:#B91C1C;border-radius:9px;padding:0 10px;font-weight:900;font-family:inherit;cursor:pointer;}
-        .mc-rowfoot{display:flex;align-items:center;gap:8px;margin-top:2px;}
-        .mc-add{border:1.5px dashed var(--border);background:#F8FAFC;color:var(--text);border-radius:10px;padding:6px 10px;font-weight:900;font-size:12px;font-family:inherit;cursor:pointer;}
-        .mc-amt{margin-inline-start:auto;font-size:12.5px;font-weight:900;color:#B91C1C;}
-        .mc-empty{text-align:center;color:var(--muted);font-weight:800;padding:18px 0;}
         .sch-emp-r{display:flex;gap:6px;}
         .sch-emp-r button{flex:1;border:1.5px solid var(--border);background:var(--bg);color:var(--muted);border-radius:99px;padding:7px 2px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;}
         .sch-emp-r button.sch-sh.on.sb-open{background:#F59E0B;color:#1c1300;border-color:#F59E0B;}
@@ -1406,10 +1383,6 @@
 
     <div class="modal-overlay" id="leavesModal">
         <div class="modal lv-modal" id="leavesModalBody"></div>
-    </div>
-
-    <div class="modal-overlay" id="monthCloseModal">
-        <div class="modal" id="monthCloseModalBody"></div>
     </div>
 
     <div class="modal-overlay" id="employeeInfoModal">
@@ -2299,7 +2272,6 @@
                     employeeTasks: state.employeeTasks,
                     employeeNotes: state.employeeNotes,
                     leaves: state.leaves,
-                    monthClose: state.monthClose || {},
                     leaveSettings: state.leaveSettings,
                     messageTemplates: state.messageTemplates,
                     lateGraceMinutes: state.lateGraceMinutes,
@@ -2358,15 +2330,6 @@
                 const a = newLv[date], b = oldLv[date];
                 if(JSON.stringify(a===undefined?null:a) !== JSON.stringify(b===undefined?null:b)){
                     updates[`mr_alfaham_data/leaves/${date}`] = a===undefined ? null : a;
-                }
-            });
-            /* تشييك آخر الشهر: نفس الفكرة — كل شهر لوحده، فتعديل جهاز على شهر
-               ميمسحش تعديل جهاز تاني على شهر مختلف. */
-            const newMC = payload.monthClose || {}, oldMC = base.monthClose || {};
-            new Set([...Object.keys(newMC), ...Object.keys(oldMC)]).forEach(mk=>{
-                const a = newMC[mk], b = oldMC[mk];
-                if(JSON.stringify(a===undefined?null:a) !== JSON.stringify(b===undefined?null:b)){
-                    updates[`mr_alfaham_data/monthClose/${mk}`] = a===undefined ? null : a;
                 }
             });
             return updates;
@@ -2469,7 +2432,6 @@
                     employeeTasks: state.employeeTasks,
                     employeeNotes: state.employeeNotes,
                     leaves: state.leaves,
-                    monthClose: state.monthClose || {},
                     leaveSettings: state.leaveSettings,
                     messageTemplates: state.messageTemplates,
                     lateGraceMinutes: state.lateGraceMinutes,
@@ -2541,7 +2503,6 @@
                 state.employeeNotes = data.employeeNotes || {};
                 state.leaves = data.leaves || {};
                 state.leaveSettings = data.leaveSettings || {};
-                state.monthClose = data.monthClose || {};
                 state.messageTemplates = Object.assign({}, state.messageTemplates, data.messageTemplates || {});
                 state.lateGraceMinutes = (data.lateGraceMinutes===undefined || data.lateGraceMinutes===null) ? 20 : Number(data.lateGraceMinutes);
                 state.timeEditLog = data.timeEditLog || [];
@@ -3165,8 +3126,6 @@
             employeeNotes: {},
             /* جدول الإجازات المخططة: { 'YYYY-MM-DD': { empId: {note} } } + إعداداته (شوف openLeavesModal) */
             leaves: {}, leaveSettings: {},
-            /* تشييك آخر الشهر: { 'YYYY-MM': { empId: {leaveDays, missedPrints, deductions:[{amount,reason}], done} } } */
-            monthClose: {},
             /* قوالب رسائل واتساب/تليجرام السريعة — قابلة للتعديل من الإعدادات.
                المتغيرات بين {} بتتستبدل وقت الإرسال بالقيمة الفعلية. */
             messageTemplates: {
@@ -5662,7 +5621,6 @@
             state.employeeNotes = data.employeeNotes || {};
             state.leaves = data.leaves || {};
             state.leaveSettings = data.leaveSettings || {};
-            state.monthClose = data.monthClose || {};
             state.messageTemplates = Object.assign({}, state.messageTemplates, data.messageTemplates || {});
             state.lateGraceMinutes = (data.lateGraceMinutes===undefined || data.lateGraceMinutes===null) ? 20 : Number(data.lateGraceMinutes);
             state.timeEditLog = data.timeEditLog || [];
@@ -6006,16 +5964,11 @@
             {key:'leaves', label:'جدول الإجازات', bg:'#CCFBF1', color:'#0D9488', icon:'<path d="M3 20h18"/><path d="M5.5 20a6.5 6.5 0 0113 0"/><path d="M12 6v2.5M5.4 9.4l1.7 1.7M18.6 9.4l-1.7 1.7"/>'},
             {key:'inventory', label:'جرد المطبخ', bg:'#ECFCCB', color:'#65A30D', ownerDeputyOnly:true, icon:'<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>'},
             {key:'labInventory', label:'جرد المعمل', bg:'#DBEAFE', color:'#2563EB', ownerDeputyOnly:true, icon:'<path d="M4 11h16v6a3 3 0 01-3 3H7a3 3 0 01-3-3v-6z"/><path d="M2 12h2M20 12h2M3.5 8.5h17"/><path d="M9 5.5c0-1 1-1.2 1-2.2M13 5.5c0-1 1-1.2 1-2.2"/>'},
-            {key:'monthClose', label:'تشييك الشهر', bg:'#FEE2E2', color:'#B91C1C', managerOnly:true, icon:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'},
             {key:'reminders', label:'التذكيرات', bg:'#F3E8FF', color:'#9333EA', managerOnly:true, icon:'<path d="M12 6v6l4 2"/><circle cx="12" cy="13" r="8"/><path d="M9 2h6"/>'}
         ];
 
         function tileCount(key, day){
             switch(key){
-                case 'monthClose': {
-                    const m = (state.monthClose||{})[String(state.currentDate||'').slice(0,7)] || {};
-                    return Object.keys(m).filter(id=>!(m[id]&&m[id].done)).length;
-                }
                 case 'inventory': return inventoryLowCount();
                 case 'leaveAbsent': return day.filter(e=>e.status==='leave'||e.status==='absent').length;
                 case 'present': return day.filter(e=>e.status==='present').length;
@@ -6413,7 +6366,6 @@
                     if(key==='labInventory'){ openLabInventoryModal(); return; }
                     if(key==='reminders'){ openRemindersModal(); return; }
                     if(key==='leaves'){ openLeavesModal(); return; }
-                    if(key==='monthClose'){ openMonthCloseModal(); return; }
                     if(key==='ratings'){ openRatingsOverviewModal(); return; }
                     if(state.activeTile===key){
                         if(key==='leaveAbsent'){
@@ -11336,198 +11288,6 @@
         }
         function lvSig(list){ return JSON.stringify(list.slice().sort((a,b)=>a.id<b.id?-1:1).map(p=>[p.id,p.note||''])); }
 
-        /* ============================================================
-           تشييك آخر الشهر: قايمة واحدة لكل شهر بيمشي عليها موظف موظف —
-           إجازة (أيام) + خصومات (مبلغ وسبب، أكتر من واحد) + سهو بصمة (مرات).
-           التخزين: state.monthClose = { 'YYYY-MM': { empId: {leaveDays,
-           missedPrints, deductions:[{amount,reason}], done} } }
-           وبيتحفظ في فرع التطبيق نفسه على Firebase:
-           mr_alfaham_data/monthClose/<YYYY-MM>
-           ============================================================ */
-        let mcY = 0, mcM = 0;
-        function mcKey(){ return mcY + '-' + String(mcM+1).padStart(2,'0'); }
-        function mcStore(){
-            if(!state.monthClose || typeof state.monthClose!=='object' || Array.isArray(state.monthClose)) state.monthClose = {};
-            return state.monthClose;
-        }
-        function mcMonthRead(){ return mcStore()[mcKey()] || {}; }
-        function mcEmpRead(id){
-            const e = mcMonthRead()[id] || {};
-            return {
-                leaveDays: Number(e.leaveDays)||0,
-                missedPrints: Number(e.missedPrints)||0,
-                deductions: Array.isArray(e.deductions) ? e.deductions.map(d=>({amount:Number(d&&d.amount)||0, reason:String((d&&d.reason)||'')})) : [],
-                done: !!e.done
-            };
-        }
-        function mcIsBlankDed(d){ return !(Number(d&&d.amount)||0) && !String((d&&d.reason)||'').trim(); }
-        function mcEmpWrite(id, patch){
-            const store = mcStore(), key = mcKey();
-            const cur = Object.assign({}, (store[key]||{})[id]||{}, patch);
-            const deds = (Array.isArray(cur.deductions)?cur.deductions:[])
-                .map(d=>({amount:Number(d&&d.amount)||0, reason:String((d&&d.reason)||'')}));
-            const clean = {
-                leaveDays: Math.max(0, Number(cur.leaveDays)||0),
-                missedPrints: Math.max(0, Number(cur.missedPrints)||0),
-                deductions: deds,
-                done: !!cur.done
-            };
-            const empty = !clean.leaveDays && !clean.missedPrints && !clean.done && deds.every(mcIsBlankDed);
-            if(!store[key]) store[key] = {};
-            if(empty) delete store[key][id]; else store[key][id] = clean;
-            if(!Object.keys(store[key]).length) delete store[key];
-            saveState();
-        }
-        /* تنظيف الصفوف الفاضية (سطر خصم اتضاف واتساب من غير مبلغ ولا سبب) */
-        function mcCleanEmpty(){
-            const store = mcStore(), key = mcKey(), m = store[key];
-            if(!m) return;
-            Object.keys(m).forEach(id=>{
-                const e = m[id] || {};
-                const deds = (Array.isArray(e.deductions)?e.deductions:[]).filter(d=>!mcIsBlankDed(d))
-                    .map(d=>({amount:Number(d&&d.amount)||0, reason:String((d&&d.reason)||'').trim()}));
-                const lv = Math.max(0, Number(e.leaveDays)||0), mp = Math.max(0, Number(e.missedPrints)||0);
-                if(!lv && !mp && !deds.length && !e.done) delete m[id];
-                else m[id] = { leaveDays: lv, missedPrints: mp, deductions: deds, done: !!e.done };
-            });
-            if(!Object.keys(m).length) delete store[key];
-        }
-        function mcMoney(n){ const v = Math.round((Number(n)||0)*100)/100; return v ? v.toLocaleString('ar-EG') : '٠'; }
-        function mcMonthCounts(){
-            const m = mcMonthRead(); let deds=0, lv=0, mp=0, done=0;
-            mcVisibleEmps().forEach(r=>{
-                const e = m[r.id] || {};
-                deds += (Array.isArray(e.deductions)?e.deductions:[]).reduce((a,d)=>a+(Number(d&&d.amount)||0),0);
-                lv += Number(e.leaveDays)||0;
-                mp += Number(e.missedPrints)||0;
-                if(e.done) done++;
-            });
-            return {deds, lv, mp, done};
-        }
-        function mcVisibleEmps(){
-            const m = mcMonthRead();
-            const active = state.roster.filter(r=>r.active!==false && isRoleVisibleToCurrentUser(r.role));
-            /* موظف اتوقف (انتهت خدمته) وليه سجل في الشهر ده بيفضل ظاهر عشان يتراجع */
-            const stopped = state.roster.filter(r=>r.active===false && m[r.id] && isRoleVisibleToCurrentUser(r.role));
-            return active.concat(stopped);
-        }
-        function mcDedTotal(deds){ return (Array.isArray(deds)?deds:[]).reduce((a,d)=>a+(Number(d&&d.amount)||0),0); }
-        function mcRowHTML(emp){
-            const d = mcEmpRead(emp.id);
-            return `<div class="mc-row" data-id="${emp.id}">
-                <div class="mc-rowh"><b>${esc(emp.name)}</b><span class="mc-job">${esc(ROLE_LABELS[emp.role]||'')}${emp.active===false?' · موقوف':''}</span>
-                    <label class="mc-done"><input type="checkbox" data-mcf="done" ${d.done?'checked':''}> تم</label></div>
-                <div class="mc-grid">
-                    <label class="mc-f"><span>إجازة (أيام)</span><input type="number" inputmode="numeric" min="0" step="1" data-mcf="leaveDays" value="${d.leaveDays?d.leaveDays:''}" placeholder="٠"></label>
-                    <label class="mc-f"><span>سهو بصمة (مرات)</span><input type="number" inputmode="numeric" min="0" step="1" data-mcf="missedPrints" value="${d.missedPrints?d.missedPrints:''}" placeholder="٠"></label>
-                </div>
-                <div class="mc-deds"></div>
-                <div class="mc-rowfoot"><button type="button" class="mc-add" data-mcadd="1">+ خصم</button><span class="mc-amt"></span></div>
-            </div>`;
-        }
-        function mcPaintRow(row, id){
-            const d = mcEmpRead(id);
-            const box = row.querySelector('.mc-deds');
-            if(box) box.innerHTML = d.deductions.map((x,i)=>`<div class="mc-ded" data-di="${i}">
-                    <input type="number" inputmode="decimal" min="0" step="0.5" data-ded="amount" placeholder="المبلغ" value="${x.amount?x.amount:''}">
-                    <input type="text" data-ded="reason" placeholder="السبب" value="${esc(x.reason)}">
-                    <button type="button" data-deddel="1" title="حذف الخصم">✕</button>
-                </div>`).join('');
-            const amt = row.querySelector('.mc-amt');
-            if(amt) amt.textContent = 'إجمالي الخصم: ' + mcMoney(mcDedTotal(d.deductions)) + ' ج.م';
-        }
-        function mcPaintSum(){
-            const el = document.getElementById('mcSum'); if(!el) return;
-            const c = mcMonthCounts(), total = mcVisibleEmps().length;
-            el.innerHTML = `<b>${esc(LV_MONTHS[mcM]||'')} ${mcY}</b> · إجمالي الخصومات: <b>${mcMoney(c.deds)} ج.م</b> · أيام الإجازة: <b>${c.lv.toLocaleString('ar-EG')}</b> · سهو البصمة: <b>${c.mp.toLocaleString('ar-EG')}</b> · خلّص: <b>${c.done.toLocaleString('ar-EG')}</b> من ${total.toLocaleString('ar-EG')}`;
-        }
-        function mcPaintList(){
-            const box = document.getElementById('mcList'); if(!box) return;
-            const emps = mcVisibleEmps();
-            if(!emps.length){ box.innerHTML = '<div class="mc-empty">مفيش موظفين في القايمة.</div>'; return; }
-            box.innerHTML = emps.map(mcRowHTML).join('');
-            box.querySelectorAll('.mc-row').forEach(row=>mcPaintRow(row, row.dataset.id));
-        }
-        function mcShiftMonth(delta){
-            const d = new Date(mcY, mcM + delta, 1);
-            mcY = d.getFullYear(); mcM = d.getMonth();
-            const t = document.getElementById('mcTitle'); if(t) t.textContent = (LV_MONTHS[mcM]||'') + ' ' + mcY;
-            mcPaintList(); mcPaintSum();
-        }
-        function openMonthCloseModal(){
-            if(!currentUser || !perms().canViewMoney) return;
-            const base = (state.currentDate && /^\d{4}-\d{2}-\d{2}$/.test(state.currentDate)) ? state.currentDate : '';
-            const now = new Date();
-            mcY = base ? Number(base.slice(0,4)) : now.getFullYear();
-            mcM = base ? (Number(base.slice(5,7))-1) : now.getMonth();
-            mcCleanEmpty();
-            const body = document.getElementById('monthCloseModalBody');
-            body.innerHTML = `
-                <h3>تشييك آخر الشهر <button class="modal-close" data-close="monthCloseModal" type="button">✕</button></h3>
-                <div class="hint-line">امشي على الموظفين واحد واحد: أيام الإجازة، والخصومات (المبلغ والسبب)، ومرات سهو البصمة. كل اللي بتسجله هنا بيتحفظ على السحابة زي باقي بيانات التطبيق.</div>
-                <div class="mc-bar">
-                    <button type="button" class="mc-nav" id="mcPrev">‹ السابق</button>
-                    <div class="mc-title" id="mcTitle">${esc(LV_MONTHS[mcM]||'')} ${mcY}</div>
-                    <button type="button" class="mc-nav" id="mcNext">التالي ›</button>
-                </div>
-                <div class="mc-sum" id="mcSum"></div>
-                <div id="mcList"></div>`;
-            mcPaintList(); mcPaintSum();
-            body.querySelector('#mcPrev').addEventListener('click', ()=>mcShiftMonth(-1));
-            body.querySelector('#mcNext').addEventListener('click', ()=>mcShiftMonth(1));
-            const list = body.querySelector('#mcList');
-            list.addEventListener('input', ev=>{
-                const row = ev.target.closest('.mc-row'); if(!row) return;
-                const id = row.dataset.id;
-                const f = ev.target.getAttribute('data-mcf');
-                if(f && f!=='done'){
-                    mcEmpWrite(id, {[f]: ev.target.value==='' ? 0 : Number(ev.target.value)});
-                    mcPaintRow(row, id); mcPaintSum();
-                    return;
-                }
-                const dedEl = ev.target.closest('.mc-ded');
-                if(dedEl){
-                    const idx = Number(dedEl.dataset.di), d = mcEmpRead(id);
-                    if(!d.deductions[idx]) return;
-                    if(ev.target.getAttribute('data-ded')==='amount') d.deductions[idx].amount = ev.target.value==='' ? 0 : Number(ev.target.value);
-                    else d.deductions[idx].reason = ev.target.value;
-                    mcEmpWrite(id, {deductions: d.deductions});
-                    const amt = row.querySelector('.mc-amt');
-                    if(amt) amt.textContent = 'إجمالي الخصم: ' + mcMoney(mcDedTotal(d.deductions)) + ' ج.م';
-                    mcPaintSum();
-                }
-            });
-            list.addEventListener('change', ev=>{
-                if(ev.target.getAttribute('data-mcf')!=='done') return;
-                const row = ev.target.closest('.mc-row'); if(!row) return;
-                mcEmpWrite(row.dataset.id, {done: ev.target.checked});
-                mcPaintSum();
-            });
-            list.addEventListener('click', ev=>{
-                const row = ev.target.closest('.mc-row'); if(!row) return;
-                const id = row.dataset.id;
-                if(ev.target.closest('[data-mcadd]')){
-                    const d = mcEmpRead(id);
-                    d.deductions.push({amount:0, reason:''});
-                    mcEmpWrite(id, {deductions: d.deductions});
-                    mcPaintRow(row, id);
-                    const inputs = row.querySelectorAll('[data-ded="amount"]');
-                    if(inputs.length) inputs[inputs.length-1].focus();
-                    return;
-                }
-                const del = ev.target.closest('[data-deddel]');
-                if(del){
-                    const dedEl = del.closest('.mc-ded');
-                    const idx = Number(dedEl.dataset.di);
-                    const d = mcEmpRead(id);
-                    d.deductions.splice(idx, 1);
-                    mcEmpWrite(id, {deductions: d.deductions});
-                    mcPaintRow(row, id); mcPaintSum();
-                }
-            });
-            openModal('monthCloseModal');
-        }
-
         function openLeavesModal(){
             if(!lvCanView()) return;
             if(!state.leaves) state.leaves = {};
@@ -12522,7 +12282,6 @@
             CLOUD_TOP_LEVEL_KEYS.forEach(k=>{ if(k==='telegramBotToken') return; if(state[k]!==undefined) out[k] = state[k]; });
             out.systemData = state.systemData;
             out.leaves = state.leaves || {};
-            out.monthClose = state.monthClose || {};
             return out;
         }
         const BK_ENABLED = 'mr_backup_enabled', BK_CHAT = 'mr_backup_chat', BK_LAST = 'mr_backup_last';
@@ -12652,7 +12411,6 @@
                     const handledKeys = ['telegramBotToken','telegramChatId','rate','logoDataUrl','roster','accounts','archivedMonths','lateGraceMinutes'];
                     CLOUD_TOP_LEVEL_KEYS.forEach(k=>{ if(!handledKeys.includes(k) && data[k]!==undefined) state[k] = data[k]; });
                     if(data.leaves!==undefined) state.leaves = data.leaves;
-                    if(data.monthClose!==undefined) state.monthClose = data.monthClose || {};
                     ensureDay(state.currentDate);
                     if(state.logoDataUrl){ applyAppIcon(state.logoDataUrl); }
                     await saveStateImmediate();
